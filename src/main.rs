@@ -14,6 +14,7 @@ use engine::{
 };
 use serde::Deserialize;
 use std::fs;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -90,6 +91,9 @@ enum IpcPayload {
         delete_file: bool,
     },
     OpenDataFolder,
+    RevealWallpaper {
+        id: String,
+    },
     ImportDroppedPaths {
         paths: Vec<String>,
     },
@@ -480,6 +484,19 @@ fn handle_ipc_command(raw: &str, shared: &SharedEngine, proxy: &EventLoopProxy<U
                 st.paths.root.clone()
             };
             let _ = std::process::Command::new("explorer.exe").arg(root).spawn();
+        }
+        IpcPayload::RevealWallpaper { id } => {
+            let path = {
+                let (lock, _) = &**shared;
+                let st = lock.lock().unwrap();
+                st.library.items.iter().find(|w| w.id == id).map(|w| w.path.clone())
+            };
+            if let Some(p) = path.filter(|p| Path::new(p).exists()) {
+                // explorer needs the quotes inside the /select, argument itself
+                let _ = std::process::Command::new("explorer.exe")
+                    .raw_arg(format!("/select,\"{}\"", p))
+                    .spawn();
+            }
         }
         IpcPayload::ImportDroppedPaths { paths } => {
             let shared_clone = Arc::clone(shared);

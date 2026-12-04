@@ -258,6 +258,31 @@
     }
   }
 
+  const wideLayout = window.matchMedia("(min-width: 1440px)");
+  let lastDetailsKey = "";
+
+  function renderDetails(wp) {
+    const box = document.getElementById("insp-details");
+    box.classList.toggle("is-hidden", !wp);
+    if (!wp) return;
+    const key = JSON.stringify([wp.id, wp.width, wp.height, wp.size_bytes, wp.source, wp.path]);
+    if (key === lastDetailsKey) return;
+    lastDetailsKey = key;
+
+    const sourceNames = { local: "Local file", url: "Direct link", page: "Web page", "yt-dlp": "yt-dlp" };
+    const fileName = wp.path.split(/[\\/]/).pop();
+    const rows = [
+      ["Video", wp.width && wp.height ? `${wp.width}×${wp.height}` : "Unknown"],
+      ["Size", formatBytes(wp.size_bytes)],
+      ["Source", sourceNames[wp.source] || wp.source],
+      ["File", fileName],
+    ];
+    const list = document.getElementById("insp-details-list");
+    list.innerHTML = rows
+      .map(([k, v]) => `<dt>${k}</dt><dd title="${escapeHtml(k === "File" ? wp.path : v)}">${escapeHtml(v)}</dd>`)
+      .join("");
+  }
+
   function renderInspector() {
     const mon = state.monitors.find((m) => m.id === selectedMonitorId) || state.monitors[0];
     if (!mon) return;
@@ -343,8 +368,11 @@
       scaleSel.value = mon.assignment.scale_mode || "cover";
     }
 
+    renderDetails(wp);
+
     const strip = document.getElementById("quick-library-strip");
-    const maxQuick = window.innerWidth > 1080 ? 4 : 3;
+    // Wide windows show the whole library in the side column
+    const maxQuick = wideLayout.matches ? Infinity : window.innerWidth > 1080 ? 4 : 3;
     const stripItems = state.library.slice(0, maxQuick);
     const stripKey = JSON.stringify([
       mon.id,
@@ -728,6 +756,11 @@
     });
     document.getElementById("cfg-sync-seconds").addEventListener("change", (e) => {
       send("update_settings", { sync_frame_seconds: Number(e.target.value) || 0 });
+    });
+
+    document.getElementById("btn-reveal-file").addEventListener("click", () => {
+      const mon = state?.monitors.find((m) => m.id === selectedMonitorId);
+      if (mon?.assignment.wallpaper_id) send("reveal_wallpaper", { id: mon.assignment.wallpaper_id });
     });
 
     renderQuitControls();

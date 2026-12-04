@@ -63,6 +63,7 @@
             </div>
           </div>
 
+          <div class="displays-layout">
           <div class="inspector-grid" id="monitor-inspector" data-state="IDLE">
             <div class="inspector-preview">
               <div class="preview-frame" id="insp-preview-box">
@@ -101,6 +102,11 @@
                 </label>
               </div>
 
+              <div class="wp-details" id="insp-details">
+                <dl id="insp-details-list"></dl>
+                <button class="link-btn" id="btn-reveal-file" type="button">Show in folder</button>
+              </div>
+
               <div class="sync-action-box">
                 <button class="btn btn-secondary btn-sync" id="btn-sync-now" type="button">
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" id="sync-btn-icon">
@@ -118,12 +124,13 @@
             </div>
           </div>
 
-          <div class="quick-assign">
+          <aside class="quick-assign" aria-label="Switch wallpaper">
             <div class="quick-assign-head">
               <h3>Switch wallpaper</h3>
               <button class="link-btn" id="btn-goto-library" type="button">Open library</button>
             </div>
             <div class="quick-strip" id="quick-library-strip"></div>
+          </aside>
           </div>
         </section>
 

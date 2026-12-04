@@ -1,6 +1,12 @@
+<p align="center">
+  <img src="assets/banner.png" alt="WALLE — Low-RAM Windows Live Wallpaper Engine" width="100%" />
+</p>
+
 # WALLE
 
 A lightweight, low-RAM live wallpaper engine for Windows built in Rust. **WALLE** plays hardware-accelerated video loops behind your desktop icons, automatically pauses on fullscreen/maximized windows or battery conditions, reclaims memory when idle or hidden to the system tray, and syncs a matching static frame to both your Windows desktop background and lock screen.
+
+![WALLE Control Panel Screenshot](assets/screenshot.png)
 
 ---
 
@@ -37,7 +43,11 @@ A lightweight, low-RAM live wallpaper engine for Windows built in Rust. **WALLE*
 
 ## Installation
 
-1. Run the per-user installer `dist\WALLE-Setup.exe` (no administrator privileges required).
+### Option 1: Portable Executable (No Install)
+Download `WALLE-Portable.exe` from **Releases** and run it directly—everything (including `WebView2Loader.dll`) is self-contained in one executable.
+
+### Option 2: Windows Installer
+1. Run `WALLE-Setup.exe` (per-user install, no administrator privileges required).
 2. It installs `walle.exe`, `WebView2Loader.dll`, and `walle.ico` into `%LOCALAPPDATA%\Programs\WALLE`, adds Start Menu & Desktop shortcuts for Windows Search, and registers an uninstaller in **Settings → Apps → Installed apps**.
 
 App configuration, downloaded videos, thumbnails, and captured sync frames are stored under `%APPDATA%\walle\`.
@@ -56,11 +66,11 @@ cargo build --release
 ```
 `build.rs` embeds `assets/walle.ico` into `target\release\walle.exe` and copies `WebView2Loader.dll` beside the executable automatically.
 
-### Package the Portable Installer
+### Package for GitHub Releases
 ```powershell
-makensis installer\walle.nsi
+makensis installer\walle-portable.nsi   # -> dist\WALLE-Portable.exe
+makensis installer\walle.nsi            # -> dist\WALLE-Setup.exe
 ```
-Outputs `dist\WALLE-Setup.exe`.
 
 ---
 

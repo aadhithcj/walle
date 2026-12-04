@@ -406,8 +406,13 @@ code {
 
 .tab-panel {
   display: none;
-  max-width: 1180px;
   padding: var(--space-3) var(--space-3) var(--space-4);
+}
+
+/* Forms and settings stay at a readable width; media tabs use the whole window */
+#tab-acquire,
+#tab-rules {
+  max-width: 1180px;
 }
 
 .tab-panel.is-active {
@@ -494,7 +499,9 @@ code {
 
 .preview-frame {
   position: relative;
+  /* At least 16:9, and taller when the controls column is taller */
   aspect-ratio: 16 / 9;
+  flex: 1 0 auto;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -761,10 +768,81 @@ input[type="range"]:hover::-webkit-slider-thumb {
   gap: var(--space-2);
 }
 
+/* ---------- WALLPAPER DETAILS ---------- */
+
+.wp-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--rule-soft);
+}
+
+.wp-details dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px var(--space-2);
+  margin: 0;
+  width: 100%;
+  font-size: 12px;
+}
+
+.wp-details dt {
+  color: var(--ink-muted);
+}
+
+.wp-details dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- QUICK SWITCH ---------- */
+
+.displays-layout {
+  display: flex;
+  flex-direction: column;
+}
 
 .quick-assign {
   margin-top: var(--space-4);
+}
+
+/* Wide windows: the whole library becomes a column beside the inspector */
+@media (min-width: 1440px) {
+  .displays-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 22vw, 400px);
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  .quick-assign {
+    margin-top: 0;
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - 56px - 24px - 34px - 24px - 40px);
+    display: flex;
+    flex-direction: column;
+    border: var(--b) solid var(--rule);
+    background: var(--panel);
+  }
+
+  .quick-assign-head {
+    margin: 0;
+    padding: 12px var(--space-2);
+    border-bottom: var(--b) solid var(--rule);
+  }
+
+  .quick-assign .quick-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+    overflow-y: auto;
+  }
 }
 
 .quick-assign-head {
