@@ -1,0 +1,26 @@
+# Build output
+/target/
+/dist/
+**/*.rs.bk
+*.pdb
+
+# Local agent / editor tooling
+.claude/
+.gemini/
+.vscode/
+.idea/
+
+# Impeccable runtime state (DESIGN sidecar, surfaces and config stay tracked)
+.impeccable/hook.cache.json
+.impeccable/config.local.json
+.impeccable/design-full.md
+
+# Temp and partial files
+*.log
+*.tmp
+*.part
+*.json.tmp
+
+# Windows
+Thumbs.db
+desktop.ini

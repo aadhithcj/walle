@@ -1,0 +1,608 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T08:16:37Z",
+  "title": "Design System: WALLE",
+  "extensions": {
+    "colorMeta": {
+      "accent-live": {
+        "role": "primary",
+        "displayName": "Live Wallpaper Accent (fallback)",
+        "canonical": "#2563eb",
+        "tonalRamp": [
+          "#10192d",
+          "#182c58",
+          "#1b4092",
+          "#1852d3",
+          "#4376e5",
+          "#81a0e4",
+          "#b8c8ea",
+          "#e9edf6"
+        ]
+      },
+      "accent-cobalt": {
+        "role": "primary",
+        "displayName": "Cobalt",
+        "canonical": "#2563eb",
+        "tonalRamp": [
+          "#10192d",
+          "#182c58",
+          "#1b4092",
+          "#1852d3",
+          "#4376e5",
+          "#81a0e4",
+          "#b8c8ea",
+          "#e9edf6"
+        ]
+      },
+      "accent-emerald": {
+        "role": "primary",
+        "displayName": "Emerald",
+        "canonical": "#059669",
+        "tonalRamp": [
+          "#0e2f25",
+          "#145c46",
+          "#149a70",
+          "#0cde9d",
+          "#39efb7",
+          "#7beac8",
+          "#b5eddc",
+          "#e8f7f3"
+        ]
+      },
+      "accent-violet": {
+        "role": "primary",
+        "displayName": "Violet",
+        "canonical": "#6d28d9",
+        "tonalRamp": [
+          "#1c122b",
+          "#321d53",
+          "#4c2589",
+          "#6427c4",
+          "#8550d8",
+          "#a989dc",
+          "#cdbce6",
+          "#eeeaf5"
+        ]
+      },
+      "accent-amber": {
+        "role": "primary",
+        "displayName": "Amber",
+        "canonical": "#f59e0b",
+        "tonalRamp": [
+          "#2f230e",
+          "#5c4114",
+          "#996815",
+          "#dd900e",
+          "#eeab3a",
+          "#e9c17c",
+          "#edd8b6",
+          "#f7f2e8"
+        ]
+      },
+      "accent-rose": {
+        "role": "primary",
+        "displayName": "Rose",
+        "canonical": "#be123c",
+        "tonalRamp": [
+          "#2d1017",
+          "#581828",
+          "#921c38",
+          "#d21946",
+          "#e5436b",
+          "#e48199",
+          "#eab9c5",
+          "#f6e9ec"
+        ]
+      },
+      "brand-signal-red": {
+        "role": "secondary",
+        "displayName": "Signal Red",
+        "canonical": "#dc261e",
+        "tonalRamp": [
+          "#2c1211",
+          "#561d1b",
+          "#8d2520",
+          "#cb2720",
+          "#de504a",
+          "#e08985",
+          "#e8bcba",
+          "#f6eaea"
+        ]
+      },
+      "dark-ground": {
+        "role": "neutral",
+        "displayName": "Obsidian Ground",
+        "canonical": "#0b0b0a",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#3a3a36",
+          "#5a5a53",
+          "#7b7b70",
+          "#99998f",
+          "#b5b5b0",
+          "#d3d3d0",
+          "#f0f0ef"
+        ]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "Obsidian Surface",
+        "canonical": "#121211",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#393937",
+          "#595955",
+          "#797972",
+          "#979791",
+          "#b4b4b1",
+          "#d2d2d0",
+          "#f0f0ef"
+        ]
+      },
+      "dark-slab": {
+        "role": "neutral",
+        "displayName": "Obsidian Slab",
+        "canonical": "#171716",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#393937",
+          "#585855",
+          "#787873",
+          "#969692",
+          "#b4b4b1",
+          "#d2d2d0",
+          "#f0f0f0"
+        ]
+      },
+      "dark-slab-hover": {
+        "role": "neutral",
+        "displayName": "Obsidian Slab Hover",
+        "canonical": "#22221f",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#3a3a36",
+          "#5a5a53",
+          "#7a7a70",
+          "#98988f",
+          "#b5b5b0",
+          "#d2d2d0",
+          "#f0f0ef"
+        ]
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "displayName": "Bone Ink",
+        "canonical": "#f2f1ec",
+        "tonalRamp": [
+          "#22211b",
+          "#3f3d31",
+          "#646049",
+          "#8a8360",
+          "#a6a082",
+          "#bebaa7",
+          "#d7d5cc",
+          "#f1f1ee"
+        ]
+      },
+      "dark-ink-secondary": {
+        "role": "neutral",
+        "displayName": "Stone Secondary",
+        "canonical": "#b4b2aa",
+        "tonalRamp": [
+          "#201f1d",
+          "#3b3a36",
+          "#5b5952",
+          "#7c7a6e",
+          "#9a988e",
+          "#b6b5af",
+          "#d3d2cf",
+          "#f0f0ef"
+        ]
+      },
+      "dark-ink-muted": {
+        "role": "neutral",
+        "displayName": "Stone Muted",
+        "canonical": "#918f86",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#3a3936",
+          "#5a5953",
+          "#7b7970",
+          "#99978f",
+          "#b5b4b0",
+          "#d3d2d0",
+          "#f0f0ef"
+        ]
+      },
+      "dark-rule-soft": {
+        "role": "neutral",
+        "displayName": "Soft Rule (dark)",
+        "canonical": "#2f2e2b",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#3a3936",
+          "#5a5854",
+          "#7a7870",
+          "#989690",
+          "#b5b4b0",
+          "#d2d2d0",
+          "#f0f0ef"
+        ]
+      },
+      "light-ground": {
+        "role": "neutral",
+        "displayName": "Concrete Ground",
+        "canonical": "#e8e6df",
+        "tonalRamp": [
+          "#22201c",
+          "#3e3c32",
+          "#625d4b",
+          "#887f63",
+          "#a49d84",
+          "#bcb8a9",
+          "#d6d4cc",
+          "#f1f0ee"
+        ]
+      },
+      "light-surface": {
+        "role": "neutral",
+        "displayName": "Concrete Surface",
+        "canonical": "#dedbd3",
+        "tonalRamp": [
+          "#21201c",
+          "#3e3b33",
+          "#615b4c",
+          "#857d65",
+          "#a29a86",
+          "#bbb6aa",
+          "#d5d3cd",
+          "#f1f0ef"
+        ]
+      },
+      "light-slab": {
+        "role": "neutral",
+        "displayName": "Paper Slab",
+        "canonical": "#f7f6f2",
+        "tonalRamp": [
+          "#23211a",
+          "#413e2f",
+          "#686146",
+          "#90855b",
+          "#aba27d",
+          "#c1bba4",
+          "#d8d5ca",
+          "#f2f1ee"
+        ]
+      },
+      "light-slab-hover": {
+        "role": "neutral",
+        "displayName": "Paper Slab Hover",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#1f1f1f",
+          "#383838",
+          "#575757",
+          "#757575",
+          "#949494",
+          "#b2b2b2",
+          "#d1d1d1",
+          "#f0f0f0"
+        ]
+      },
+      "light-ink": {
+        "role": "neutral",
+        "displayName": "Carbon Ink",
+        "canonical": "#0b0b0a",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#3a3a36",
+          "#5a5a53",
+          "#7b7b70",
+          "#99998f",
+          "#b5b5b0",
+          "#d3d3d0",
+          "#f0f0ef"
+        ]
+      },
+      "light-ink-secondary": {
+        "role": "neutral",
+        "displayName": "Graphite Secondary",
+        "canonical": "#3d3c38",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#3a3936",
+          "#5a5954",
+          "#7a7871",
+          "#989690",
+          "#b5b4b0",
+          "#d2d2d0",
+          "#f0f0ef"
+        ]
+      },
+      "light-ink-muted": {
+        "role": "neutral",
+        "displayName": "Graphite Muted",
+        "canonical": "#5c5a54",
+        "tonalRamp": [
+          "#1f1f1e",
+          "#3a3936",
+          "#5a5853",
+          "#7a7870",
+          "#98968f",
+          "#b5b4b0",
+          "#d2d2d0",
+          "#f0f0ef"
+        ]
+      },
+      "light-rule-soft": {
+        "role": "neutral",
+        "displayName": "Soft Rule (light)",
+        "canonical": "#c4c1b8",
+        "tonalRamp": [
+          "#201f1d",
+          "#3c3a35",
+          "#5d5a50",
+          "#807a6b",
+          "#9d988b",
+          "#b8b5ad",
+          "#d4d2ce",
+          "#f0f0ef"
+        ]
+      },
+      "state-live": {
+        "role": "tertiary",
+        "displayName": "Live Green",
+        "canonical": "#2ee676",
+        "tonalRamp": [
+          "#112d1c",
+          "#1a5731",
+          "#1f8f4a",
+          "#1dcd62",
+          "#47e183",
+          "#84e1a8",
+          "#bae8cc",
+          "#e9f6ee"
+        ]
+      },
+      "state-live-light": {
+        "role": "tertiary",
+        "displayName": "Live Green (light)",
+        "canonical": "#0f9d4a",
+        "tonalRamp": [
+          "#102d1c",
+          "#185833",
+          "#1c924d",
+          "#19d266",
+          "#43e586",
+          "#81e4aa",
+          "#b9eacd",
+          "#e9f6ef"
+        ]
+      },
+      "state-paused": {
+        "role": "tertiary",
+        "displayName": "Paused Amber",
+        "canonical": "#ffb21a",
+        "tonalRamp": [
+          "#30240d",
+          "#5f4511",
+          "#9e6e0f",
+          "#e59a05",
+          "#f6b432",
+          "#eec677",
+          "#efdbb3",
+          "#f8f2e8"
+        ]
+      },
+      "state-paused-light": {
+        "role": "tertiary",
+        "displayName": "Paused Amber (light)",
+        "canonical": "#a86400",
+        "tonalRamp": [
+          "#30220d",
+          "#5f3f11",
+          "#9e640f",
+          "#e58b05",
+          "#f6a732",
+          "#eebe77",
+          "#efd7b3",
+          "#f8f1e8"
+        ]
+      },
+      "state-error": {
+        "role": "tertiary",
+        "displayName": "Error Red",
+        "canonical": "#ff4b3e",
+        "tonalRamp": [
+          "#300f0d",
+          "#5f1711",
+          "#9e190f",
+          "#e51405",
+          "#f63f32",
+          "#ee7f77",
+          "#efb7b3",
+          "#f8e9e8"
+        ]
+      },
+      "state-error-light": {
+        "role": "tertiary",
+        "displayName": "Error Red (light)",
+        "canonical": "#d42a1e",
+        "tonalRamp": [
+          "#2c1311",
+          "#551f1b",
+          "#8c2821",
+          "#ca2c21",
+          "#dd544a",
+          "#df8c86",
+          "#e7bebb",
+          "#f6ebea"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "One page title per tab."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Active wallpaper title and empty-state heads."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Navigation, group heads, buttons."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Setting names and general copy."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, descriptions, notices. Never below 11px."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "RAM, resolutions, paths, byte counts only."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ease-control",
+        "value": "120ms ease-out",
+        "purpose": "Colour-only state changes on buttons, nav, cards, inputs and switches."
+      },
+      {
+        "name": "progress",
+        "value": "150ms linear",
+        "purpose": "Download progress bar width."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "single-column",
+        "value": "1080px"
+      },
+      {
+        "name": "no-rail",
+        "value": "760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action per screen, filled with the live accent.",
+      "html": "<button class=\"ds-btn-primary\">Add videos</button>",
+      "css": ".ds-btn-primary{min-height:36px;padding:6px 14px;border:2px solid #2563eb;background:#2563eb;color:#fff;font:600 14px Bahnschrift,'Segoe UI Variable Display',sans-serif;border-radius:0;cursor:pointer;transition:background 120ms ease-out,border-color 120ms ease-out}.ds-btn-primary:hover{background:#1d4ed8;border-color:#1d4ed8;color:#fff}.ds-btn-primary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Toggle-style controls; inverts to ink when pressed.",
+      "html": "<button class=\"ds-btn-secondary\">Pause</button> <button class=\"ds-btn-secondary\" aria-pressed=\"true\">Sound on</button>",
+      "css": ".ds-btn-secondary{min-height:36px;padding:6px 14px;border:2px solid #f2f1ec;background:#171716;color:#f2f1ec;font:600 14px Bahnschrift,'Segoe UI Variable Display',sans-serif;border-radius:0;cursor:pointer;transition:background 120ms ease-out,color 120ms ease-out}.ds-btn-secondary:hover{background:#22221f}.ds-btn-secondary[aria-pressed=true]{background:#f2f1ec;color:#0b0b0a}.ds-btn-secondary[aria-pressed=true]:hover{background:#b4b2aa;color:#0b0b0a}.ds-btn-secondary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Low-weight actions such as Open folder and Hide to tray.",
+      "html": "<button class=\"ds-btn-ghost\">Hide to tray</button>",
+      "css": ".ds-btn-ghost{min-height:36px;padding:6px 14px;border:2px solid #2f2e2b;background:transparent;color:#f2f1ec;font:600 14px Bahnschrift,'Segoe UI Variable Display',sans-serif;border-radius:0;cursor:pointer;transition:background 120ms ease-out,border-color 120ms ease-out}.ds-btn-ghost:hover{border-color:#f2f1ec;background:#22221f}.ds-btn-ghost:focus-visible{outline:2px solid #2563eb;outline-offset:2px}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Square field on the ground colour; accent border on focus.",
+      "html": "<input class=\"ds-input\" placeholder=\"https://motionbgs.com/...\" />",
+      "css": ".ds-input{min-height:36px;width:280px;padding:6px 10px;border:2px solid #2f2e2b;background:#0b0b0a;color:#f2f1ec;font:13px 'Segoe UI Variable Text','Segoe UI',sans-serif;border-radius:0;transition:border-color 120ms ease-out}.ds-input::placeholder{color:#918f86}.ds-input:hover{border-color:#918f86}.ds-input:focus{outline:none;border-color:#2563eb}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Rail rows; the active tab fully inverts.",
+      "html": "<nav class=\"ds-nav\"><button class=\"ds-nav-item is-active\">Displays</button><button class=\"ds-nav-item\">Library <span>12</span></button><button class=\"ds-nav-item\">Discover</button><button class=\"ds-nav-item\">Settings</button></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;width:200px;background:#121211;border-right:2px solid #f2f1ec}.ds-nav-item{display:flex;padding:10px 16px;border:0;background:transparent;color:#b4b2aa;font:600 16px Bahnschrift,'Segoe UI Variable Display',sans-serif;text-align:left;cursor:pointer;transition:background 120ms ease-out,color 120ms ease-out}.ds-nav-item span{margin-left:auto;font:12px Consolas,monospace}.ds-nav-item:hover{background:#22221f;color:#f2f1ec}.ds-nav-item.is-active{background:#f2f1ec;color:#0b0b0a}.ds-nav-item:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}"
+    },
+    {
+      "name": "Switch",
+      "kind": "custom",
+      "refersTo": "switch",
+      "description": "Square on/off switch used for every setting.",
+      "html": "<input type=\"checkbox\" class=\"ds-switch\" checked /> <input type=\"checkbox\" class=\"ds-switch\" />",
+      "css": ".ds-switch{appearance:none;position:relative;width:44px;height:24px;margin:0;border:2px solid #918f86;background:transparent;border-radius:0;cursor:pointer;transition:background 120ms ease-out,border-color 120ms ease-out}.ds-switch::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;background:#918f86;transition:transform 120ms ease-out,background 120ms ease-out}.ds-switch:checked{background:#2563eb;border-color:#2563eb}.ds-switch:checked::after{transform:translateX(20px);background:#fff}.ds-switch:focus-visible{outline:2px solid #2563eb;outline-offset:2px}"
+    },
+    {
+      "name": "Media Card",
+      "kind": "card",
+      "refersTo": "button-secondary",
+      "description": "Library card: edge-to-edge 16:9 thumbnail, title, data line, one action.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-thumb\"></div><div class=\"ds-card-body\"><h3>Yuji Itadori Crimson Strike</h3><div class=\"ds-card-meta\">3840×2160 · 13.3 MB</div><button class=\"ds-card-btn\">Use</button></div></article>",
+      "css": ".ds-card{width:260px;border:2px solid #2f2e2b;background:#171716;color:#f2f1ec;transition:border-color 120ms ease-out}.ds-card:hover{border-color:#f2f1ec}.ds-card-thumb{aspect-ratio:16/9;background:repeating-linear-gradient(45deg,rgba(242,241,236,.06) 0 2px,transparent 2px 12px),#0b0b0a}.ds-card-body{padding:10px 12px 12px}.ds-card-body h3{margin:0 0 4px;font:600 15px Bahnschrift,sans-serif}.ds-card-meta{font:11px Consolas,monospace;color:#918f86;margin-bottom:10px}.ds-card-btn{min-height:32px;padding:4px 12px;border:2px solid #2563eb;background:#2563eb;color:#fff;font:600 13px Bahnschrift,sans-serif;border-radius:0;cursor:pointer}.ds-card-btn:hover{background:#1d4ed8;border-color:#1d4ed8}"
+    },
+    {
+      "name": "Live Preview Stamp",
+      "kind": "custom",
+      "refersTo": "button-secondary",
+      "description": "The single source of playback state on the Displays tab.",
+      "html": "<span class=\"ds-stamp\"><i style=\"background:#2ee676\"></i>LIVE</span> <span class=\"ds-stamp\"><i style=\"background:#ffb21a\"></i>PAUSED</span> <span class=\"ds-stamp\"><i style=\"background:#ff4b3e\"></i>ERROR</span>",
+      "css": ".ds-stamp{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;background:#0b0b0a;color:#f2f1ec;font:700 12px Bahnschrift,sans-serif;letter-spacing:.06em}.ds-stamp i{width:8px;height:8px;display:block}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Switchboard",
+    "overview": "WALLE's control panel is an industrial switchboard: square slabs, exposed 2px ink rules, and labelled switches that report exactly what each display is doing. The panel is opened for a minute, flipped, and closed back to the tray, so it is dense where state matters (the live preview, the pause reason, the RAM readout) and quiet everywhere else.\n\nThe palette is near-black and bone white in two polarities. Colour is not decoration here: the one free colour is the accent pulled live from the active wallpaper, and everything else that is coloured is a playback state. The user's moving wallpaper is the only vivid thing on screen, and the UI frames it rather than competing with it. Surfaces are flat: no shadows, no blur, no rounded corners, and hover only ever changes colour.",
+    "keyCharacteristics": [
+      "Zero radius everywhere; 2px ink construction lines on primary frames, 1px soft rules inside them.",
+      "Dark (obsidian) and light (concrete) polarities with identical structure.",
+      "One live accent taken from the wallpaper; state colours only for LIVE, PAUSED and ERROR.",
+      "Flat, colour-only interaction: nothing lifts, scales, or casts a shadow.",
+      "Monospace reserved for measured data (RAM, resolution, paths)."
+    ],
+    "rules": [
+      {
+        "name": "The One Free Colour Rule",
+        "body": "The wallpaper accent is the only non-state colour in the UI. If something is coloured and it is not the accent, it must be reporting LIVE, PAUSED or ERROR.",
+        "section": "colors"
+      },
+      {
+        "name": "The Paired Fill Rule",
+        "body": "Any state that changes a fill also sets its text colour in the same rule, including on hover. A fill must never inherit ink from another state.",
+        "section": "colors"
+      },
+      {
+        "name": "The Measured Mono Rule",
+        "body": "Monospace marks a measurement or a path, never a mood. Labels, buttons and headings are never set in Consolas.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Lift Rule",
+        "body": "Nothing casts a shadow and nothing moves on hover. Hover, focus and selection are expressed only by colour: a lighter slab, an inked or accent border, or an inverted fill.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep every corner at 0px and every primary frame on a 2px ink rule.",
+      "**Do** take colour from the live wallpaper accent or a state colour, and nothing else.",
+      "**Do** set fill and text together for every filled state, hover included, and keep text at 4.5:1 or better.",
+      "**Do** show a piece of state once, in the place it belongs (the preview stamp for playback state).",
+      "**Do** reveal controls only when they apply: volume only when sound is on, the pause reason only when paused, tool warnings only when a tool is missing.",
+      "**Do** keep functional text at 11px or larger."
+    ],
+    "donts": [
+      "**Don't** add shadows, blur, glows, or any hover that lifts, scales or translates.",
+      "**Don't** round corners, use pill shapes, or put the icon inside a bordered frame.",
+      "**Don't** use monospace for labels, headings or buttons.",
+      "**Don't** number sections (01 / 02) or put a kicker label above a heading.",
+      "**Don't** use Unicode glyphs or emoji as icons; draw them as SVG.",
+      "**Don't** repeat the same status in a pill, a field and a stamp at once."
+    ]
+  }
+}

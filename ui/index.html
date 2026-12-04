@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian" data-accent="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WALLE — Live Wallpaper Engine</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="nav-rail" aria-label="Primary Navigation">
+      <div class="brand-block">
+        <img src="/walle-icon.png" alt="" width="28" height="28" class="brand-img" />
+        <span class="brand-name">WALLE</span>
+      </div>
+
+      <nav class="nav-list" role="tablist" aria-label="Workspace Sections">
+        <button id="nav-tab-monitors" class="nav-btn is-active" data-tab="monitors" role="tab"
+          aria-selected="true" aria-controls="tab-monitors" tabindex="0" type="button">Displays</button>
+        <button id="nav-tab-library" class="nav-btn" data-tab="library" role="tab"
+          aria-selected="false" aria-controls="tab-library" tabindex="-1" type="button">
+          Library <span class="nav-count" id="nav-lib-count">0</span>
+        </button>
+        <button id="nav-tab-acquire" class="nav-btn" data-tab="acquire" role="tab"
+          aria-selected="false" aria-controls="tab-acquire" tabindex="-1" type="button">Discover</button>
+        <button id="nav-tab-rules" class="nav-btn" data-tab="rules" role="tab"
+          aria-selected="false" aria-controls="tab-rules" tabindex="-1" type="button">Settings</button>
+      </nav>
+
+      <div class="rail-footer">
+        <dl class="ram-readout">
+          <div><dt>App RAM</dt><dd id="telemetry-daemon-ram">0.0 MB</dd></div>
+          <div><dt>Video RAM</dt><dd id="telemetry-players-ram">0.0 MB</dd></div>
+        </dl>
+        <button class="btn btn-ghost btn-full" id="btn-hide-tray" type="button" title="Close the window; WALLE keeps running in the system tray">Hide to tray</button>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left" aria-live="polite">
+          <span class="status-dot" id="global-status-mark" aria-hidden="true"></span>
+          <span class="topbar-notice" id="topbar-notice">Ready</span>
+        </div>
+        <div class="topbar-controls">
+          <button class="btn btn-control" id="btn-global-pause" type="button" aria-pressed="false">
+            <span id="label-global-pause">Pause all</span>
+          </button>
+          <button class="btn btn-control" id="btn-global-mute" type="button" aria-pressed="true">
+            <span id="label-global-mute">Sound off</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- DISPLAYS -->
+        <section class="tab-panel is-active" id="tab-monitors" role="tabpanel" aria-labelledby="nav-tab-monitors" tabindex="0">
+          <div class="panel-header">
+            <h1 class="panel-title">Displays</h1>
+            <div class="header-actions">
+              <div class="display-switcher" id="display-switcher" role="group" aria-label="Select display"></div>
+              <button class="btn btn-primary" id="btn-import-quick" type="button">Add videos</button>
+            </div>
+          </div>
+
+          <div class="inspector-grid" id="monitor-inspector" data-state="IDLE">
+            <div class="inspector-preview">
+              <div class="preview-frame" id="insp-preview-box">
+                <span class="preview-empty">No wallpaper assigned</span>
+              </div>
+              <span class="preview-stamp" aria-hidden="true"></span>
+              <div class="preview-meta">
+                <span id="insp-mon-res">—</span>
+                <span>Video RAM <b id="insp-mon-ram">0.0 MB</b></span>
+              </div>
+            </div>
+
+            <div class="inspector-controls">
+              <div class="control-block">
+                <h2 class="block-title" id="insp-wp-title">Unassigned display</h2>
+                <p class="block-subtitle" id="insp-wp-reason"></p>
+              </div>
+
+              <div class="control-row">
+                <button class="btn btn-secondary" id="btn-mon-pause" type="button" aria-pressed="false">Pause</button>
+                <button class="btn btn-secondary" id="btn-mon-mute" type="button" aria-pressed="false">Sound off</button>
+              </div>
+
+              <div class="field-grid">
+                <label class="field" for="insp-scale">
+                  <span class="field-label">Fit</span>
+                  <select id="insp-scale">
+                    <option value="cover">Fill screen</option>
+                    <option value="contain">Fit inside</option>
+                    <option value="stretch">Stretch</option>
+                  </select>
+                </label>
+                <label class="field" for="insp-volume" id="field-volume">
+                  <span class="field-label">Volume <b id="insp-vol-val">60</b>%</span>
+                  <input type="range" id="insp-volume" min="0" max="100" value="60" />
+                </label>
+              </div>
+
+              <div class="sync-action-box">
+                <button class="btn btn-secondary btn-sync" id="btn-sync-now" type="button">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" id="sync-btn-icon">
+                    <path d="M13.5 8A5.5 5.5 0 0 1 4.2 12M2.5 8A5.5 5.5 0 0 1 11.8 4M11.8 1.8V4.3H9.3M4.2 14.2V11.7H6.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span id="label-sync-now">Sync desktop &amp; lock screen</span>
+                </button>
+                <span class="sync-hint" id="sync-hint-text"></span>
+              </div>
+
+              <div class="text-actions">
+                <button class="link-btn" id="btn-mon-apply-all" type="button">Use on all displays</button>
+                <button class="link-btn" id="btn-mon-clear" type="button">Clear</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="quick-assign">
+            <div class="quick-assign-head">
+              <h3>Switch wallpaper</h3>
+              <button class="link-btn" id="btn-goto-library" type="button">Open library</button>
+            </div>
+            <div class="quick-strip" id="quick-library-strip"></div>
+          </div>
+        </section>
+
+        <!-- LIBRARY -->
+        <section class="tab-panel" id="tab-library" role="tabpanel" aria-labelledby="nav-tab-library" tabindex="0">
+          <div class="panel-header">
+            <h1 class="panel-title">Library</h1>
+            <div class="header-actions">
+              <button class="btn btn-ghost" id="btn-open-folder" type="button">Open folder</button>
+              <button class="btn btn-primary" id="btn-import-files" type="button">Add videos</button>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <input type="search" id="lib-search" class="text-input" placeholder="Filter by title or path" aria-label="Filter library" />
+            <div class="toolbar-meta" id="lib-count-label">0 items</div>
+          </div>
+
+          <div class="library-grid" id="library-grid"></div>
+        </section>
+
+        <!-- DISCOVER -->
+        <section class="tab-panel" id="tab-acquire" role="tabpanel" aria-labelledby="nav-tab-acquire" tabindex="0">
+          <div class="panel-header">
+            <h1 class="panel-title">Discover</h1>
+            <div class="tool-badges">
+              <span class="badge" id="badge-mpv">mpv</span>
+              <span class="badge" id="badge-ytdlp">yt-dlp</span>
+            </div>
+          </div>
+
+          <form class="url-form" id="url-download-form">
+            <label class="field" for="dl-url-input">
+              <span class="field-label">Wallpaper page or video link</span>
+              <input type="url" id="dl-url-input" class="text-input" placeholder="https://motionbgs.com/..." required />
+            </label>
+            <label class="field" for="dl-title-input">
+              <span class="field-label">Name (optional)</span>
+              <input type="text" id="dl-title-input" class="text-input" placeholder="Uses the page title" />
+            </label>
+            <button class="btn btn-primary" id="btn-download-url" type="submit">Get wallpaper</button>
+          </form>
+
+          <div class="dl-progress-box is-hidden" id="dl-progress-box" aria-live="polite">
+            <div class="dl-progress-top">
+              <strong id="dl-title-active">Downloading</strong>
+              <span id="dl-detail-active">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="dl-progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="dl-error-actions is-hidden" id="dl-error-actions">
+              <button class="btn btn-secondary" id="btn-dl-retry" type="button">Retry</button>
+              <button class="btn btn-ghost" id="btn-dl-dismiss" type="button">Dismiss</button>
+            </div>
+          </div>
+
+          <div class="how-to">
+            <h2>How it works</h2>
+            <ol>
+              <li>Open a live wallpaper site in your browser and pick a wallpaper.</li>
+              <li>Copy the page address and paste it above. WALLE grabs the highest quality video the page links to.</li>
+              <li>If a site hides its download behind a button that needs a click, download the file in your browser and drag it onto this window.</li>
+            </ol>
+            <div class="site-list">
+              <span class="site-label">Works well</span>
+              <span class="site-chip">MotionBGs <em>4K</em></span>
+              <span class="site-chip">Direct .mp4 / .webm links</span>
+              <span class="site-chip">YouTube and others via yt-dlp</span>
+              <span class="site-label">Preview only</span>
+              <span class="site-chip">MoeWalls <em>720p preview</em></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section class="tab-panel" id="tab-rules" role="tabpanel" aria-labelledby="nav-tab-rules" tabindex="0">
+          <div class="panel-header">
+            <h1 class="panel-title">Settings</h1>
+            <div class="header-actions" id="quit-action-wrap">
+              <button class="btn btn-ghost" id="btn-quit-daemon" type="button">Quit WALLE</button>
+            </div>
+          </div>
+
+          <div class="rules-columns">
+            <div class="rule-group">
+              <h2 class="group-title">Pause automatically</h2>
+              <label class="toggle-row" for="cfg-pause-fullscreen">
+                <span><strong>Fullscreen apps</strong><span>Games and videos covering the display.</span></span>
+                <input type="checkbox" id="cfg-pause-fullscreen" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-pause-maximized">
+                <span><strong>Maximized windows</strong><span>Any maximized app on that display.</span></span>
+                <input type="checkbox" id="cfg-pause-maximized" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-pause-battery">
+                <span><strong>On battery</strong><span>When the charger is unplugged.</span></span>
+                <input type="checkbox" id="cfg-pause-battery" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-pause-saver">
+                <span><strong>Battery saver</strong><span>When Windows Energy Saver is on.</span></span>
+                <input type="checkbox" id="cfg-pause-saver" class="brutal-check" />
+              </label>
+            </div>
+
+            <div class="rule-group">
+              <h2 class="group-title">Performance</h2>
+              <label class="toggle-row" for="cfg-aggressive-ram">
+                <span><strong>Free memory when paused</strong><span>Closes the player; the still frame stays on your desktop.</span></span>
+                <input type="checkbox" id="cfg-aggressive-ram" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-hwdec">
+                <span><strong>Hardware decoding</strong><span>Decode on the GPU to keep CPU use low.</span></span>
+                <input type="checkbox" id="cfg-hwdec" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-fps-cap">
+                <span><strong>Frame rate limit</strong><span>Lower caps use less power.</span></span>
+                <select id="cfg-fps-cap" class="compact-select">
+                  <option value="0">Native</option>
+                  <option value="60">60 FPS</option>
+                  <option value="30">30 FPS</option>
+                  <option value="24">24 FPS</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="rule-group">
+              <h2 class="group-title">Still frame</h2>
+              <label class="toggle-row" for="cfg-sync-desktop">
+                <span><strong>Desktop background</strong><span>Show a frame of the video when playback pauses.</span></span>
+                <input type="checkbox" id="cfg-sync-desktop" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-sync-lockscreen">
+                <span><strong>Lock screen</strong><span>Use the same frame on the lock screen.</span></span>
+                <input type="checkbox" id="cfg-sync-lockscreen" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-sync-seconds">
+                <span><strong>Capture at (seconds)</strong><span>Where in the video the frame is taken.</span></span>
+                <input type="number" id="cfg-sync-seconds" class="text-input compact-input" min="0" max="60" step="0.5" value="1.5" />
+              </label>
+            </div>
+
+            <div class="rule-group">
+              <h2 class="group-title">Startup &amp; appearance</h2>
+              <label class="toggle-row" for="cfg-autostart">
+                <span><strong>Launch at sign-in</strong><span>Start WALLE when you log in.</span></span>
+                <input type="checkbox" id="cfg-autostart" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-start-min">
+                <span><strong>Start in tray</strong><span>At sign-in, don't open this window.</span></span>
+                <input type="checkbox" id="cfg-start-min" class="brutal-check" />
+              </label>
+              <div class="toggle-row">
+                <span><strong>Theme</strong></span>
+                <button class="btn btn-secondary compact-btn" id="btn-theme-toggle" type="button"><span id="theme-label">Dark</span></button>
+              </div>
+              <div class="toggle-row accent-picker" role="group" aria-label="Accent color">
+                <span><strong>Accent</strong><span id="accent-mode-label">Auto</span></span>
+                <div class="accent-swatches" id="accent-swatches">
+                  <button class="swatch swatch-auto is-active" data-accent="auto" title="Auto: from wallpaper" aria-label="Auto accent from wallpaper" type="button"></button>
+                  <button class="swatch" data-accent="cobalt" title="Cobalt" aria-label="Cobalt accent" type="button"></button>
+                  <button class="swatch" data-accent="emerald" title="Emerald" aria-label="Emerald accent" type="button"></button>
+                  <button class="swatch" data-accent="violet" title="Violet" aria-label="Violet accent" type="button"></button>
+                  <button class="swatch" data-accent="amber" title="Amber" aria-label="Amber accent" type="button"></button>
+                  <button class="swatch" data-accent="rose" title="Rose" aria-label="Rose accent" type="button"></button>
+                </div>
+              </div>
+              <div class="sys-paths">
+                <div class="meta-row"><span>mpv</span><code id="sys-mpv-path">—</code></div>
+                <div class="meta-row"><span>yt-dlp</span><code id="sys-ytdlp-path">—</code></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
