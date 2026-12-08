@@ -592,6 +592,10 @@
     }
     document.getElementById("cfg-autostart").checked = Boolean(c.start_with_windows);
     document.getElementById("cfg-start-min").checked = Boolean(c.start_minimized);
+    document.getElementById("cfg-keyboard-sync").checked = Boolean(c.keyboard_sync);
+    document.getElementById("kbd-status").textContent = state.keyboard_available
+      ? (state.keyboard_status || "OFF")
+      : "Not detected";
     document.getElementById("sys-mpv-path").textContent = state.tools.mpv_path || "Not detected";
     document.getElementById("sys-ytdlp-path").textContent = state.tools.ytdlp_path || "Not detected";
   }
@@ -750,6 +754,7 @@
     bindCheck("cfg-sync-lockscreen", "sync_lockscreen");
     bindCheck("cfg-autostart", "start_with_windows");
     bindCheck("cfg-start-min", "start_minimized");
+    bindCheck("cfg-keyboard-sync", "keyboard_sync");
 
     document.getElementById("cfg-fps-cap").addEventListener("change", (e) => {
       send("update_settings", { fps_cap: Number(e.target.value) });
@@ -790,6 +795,7 @@
           global_paused: false,
           start_with_windows: false,
           start_minimized: false,
+          keyboard_sync: false,
         },
         resolved_accent_hex: "#10893e",
         sync_state: "idle",
@@ -856,6 +862,8 @@
           ytdlp_path: "C:\\Users\\aadhi\\scoop\\shims\\yt-dlp.exe",
         },
         last_notice: "Preview mode · WALLE active",
+        keyboard_available: false,
+        keyboard_status: "OFF",
       };
     }
 

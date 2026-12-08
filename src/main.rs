@@ -3,6 +3,7 @@
 mod config;
 mod downloader;
 mod engine;
+mod keyboard;
 mod player;
 mod win32_wallpaper;
 
@@ -79,6 +80,7 @@ enum IpcPayload {
         global_paused: Option<bool>,
         start_with_windows: Option<bool>,
         start_minimized: Option<bool>,
+        keyboard_sync: Option<bool>,
     },
     SyncFramesNow,
     DownloadUrl {
@@ -334,6 +336,7 @@ fn handle_ipc_command(raw: &str, shared: &SharedEngine, proxy: &EventLoopProxy<U
             global_paused,
             start_with_windows,
             start_minimized,
+            keyboard_sync,
         } => {
             {
                 let (lock, _) = &**shared;
@@ -407,6 +410,24 @@ fn handle_ipc_command(raw: &str, shared: &SharedEngine, proxy: &EventLoopProxy<U
                         Err(e) => {
                             st.last_notice = format!("Auto-start error: {e}");
                         }
+                    }
+                }
+                if let Some(v) = keyboard_sync {
+                    st.config.keyboard_sync = v;
+                    // Force the daemon to re-apply on the next tick.
+                    st.keyboard_last_apply = None;
+                    if !v {
+                        st.keyboard_status = if st.keyboard_available {
+                            "OFF".to_string()
+                        } else {
+                            "NO ASUS RGB KEYBOARD DETECTED".to_string()
+                        };
+                    } else if !st.keyboard_available {
+                        st.keyboard_status = "NO ASUS RGB KEYBOARD DETECTED".to_string();
+                        st.last_notice =
+                            "No ASUS keyboard controller found on this machine".to_string();
+                    } else {
+                        st.keyboard_status = "LINKING…".to_string();
                     }
                 }
                 save_config(&st.paths.config_file, &st.config);

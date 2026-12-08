@@ -30,6 +30,8 @@ A lightweight, low-RAM live wallpaper engine for Windows built in Rust. **WALLE*
   - Download directly from video URLs, live wallpaper pages (e.g., MotionBGs, MoeWalls), or `yt-dlp`-supported links.
 - **Adaptive Theme & Accent**
   - Automatically extracts a contrast-safe accent color from the active wallpaper (falling back to Windows DWM system accent), with Dark/Light polarity and 5 manual accent presets (`Cobalt`, `Emerald`, `Violet`, `Amber`, `Rose`).
+- **Keyboard Accent Sync (ASUS TUF/ROG)**
+  - Optional toggle mirrors the live accent color onto the ASUS keyboard backlight through the ATKACPI device, with automatic re-apply and a status readout in Settings.
 
 ---
 
@@ -84,6 +86,7 @@ makensis installer\walle.nsi            # -> dist\WALLE-Setup.exe
 │   ├── engine.rs       # Daemon loop, pause evaluation, accent extraction, frame sync
 │   ├── player.rs       # Per-monitor mpv worker pool, IPC pipe, frame extraction
 │   ├── win32_wallpaper.rs # WorkerW/Progman host, monitor & window inspection, WinRT lock screen
+│   ├── keyboard.rs     # ASUS ATKACPI keyboard RGB control (TUF/ROG)
 │   ├── downloader.rs   # Direct HTTP streaming, page video resolver, yt-dlp runner
 │   └── config.rs       # AppConfig & LibraryStore persistence (%APPDATA%\walle)
 ├── ui/                 # Embedded HTML/CSS/JS control panel

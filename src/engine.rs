@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonitorSnapshot {
@@ -60,6 +60,8 @@ pub struct AppSnapshot {
     pub memory: MemorySnapshot,
     pub download: DownloadStatus,
     pub tools: ToolsStatus,
+    pub keyboard_available: bool,
+    pub keyboard_status: String,
     pub last_notice: String,
 }
 
@@ -80,6 +82,10 @@ pub struct EngineState {
     pub needs_z_reassert: bool,
     pub mpv_exe: Option<PathBuf>,
     pub ytdlp_exe: Option<PathBuf>,
+    pub keyboard_available: bool,
+    pub keyboard_status: String,
+    pub keyboard_applied_hex: String,
+    pub keyboard_last_apply: Option<Instant>,
     pub shutting_down: bool,
 }
 
@@ -97,6 +103,17 @@ pub fn create_shared_engine() -> SharedEngine {
     let mut accent_cache = HashMap::new();
     let resolved_accent_hex =
         compute_resolved_accent(&config, &monitors, &library.items, &mut accent_cache);
+
+    let keyboard_available = crate::keyboard::probe();
+    let keyboard_status = if keyboard_available {
+        if config.keyboard_sync {
+            "LINKING…".to_string()
+        } else {
+            "OFF".to_string()
+        }
+    } else {
+        "NO ASUS RGB KEYBOARD DETECTED".to_string()
+    };
 
     let state = EngineState {
         paths,
@@ -119,6 +136,10 @@ pub fn create_shared_engine() -> SharedEngine {
         needs_z_reassert: false,
         mpv_exe,
         ytdlp_exe,
+        keyboard_available,
+        keyboard_status,
+        keyboard_applied_hex: String::new(),
+        keyboard_last_apply: None,
         shutting_down: false,
     };
 
@@ -410,6 +431,50 @@ pub fn spawn_daemon_loop(shared: SharedEngine) -> std::thread::JoinHandle<()> {
                 }
             }
 
+            // Mirror the resolved accent onto the ASUS keyboard backlight. This is
+            // intentionally done outside the state lock: the ioctl is fast but the
+            // UI thread must never wait on it.
+            let keyboard_job = {
+                let mut st = lock.lock().unwrap();
+                if st.shutting_down {
+                    None
+                } else if st.config.keyboard_sync && st.keyboard_available {
+                    let hex = st.resolved_accent_hex.clone();
+                    let changed = !hex.is_empty() && st.keyboard_applied_hex != hex;
+                    let due = st
+                        .keyboard_last_apply
+                        .map_or(true, |t| t.elapsed() >= crate::keyboard::REFRESH_INTERVAL);
+                    if changed || due {
+                        st.keyboard_last_apply = Some(Instant::now());
+                        Some(hex)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            };
+
+            if let Some(hex) = keyboard_job {
+                let result = crate::keyboard::apply_accent_hex(&hex, false);
+                let mut st = lock.lock().unwrap();
+                match result {
+                    Ok(()) => {
+                        st.keyboard_applied_hex = hex.clone();
+                        st.keyboard_status = format!(
+                            "LINKED · {}",
+                            crate::keyboard::keyboard_hex_for_accent(&hex).to_uppercase()
+                        );
+                    }
+                    Err(e) => {
+                        // Remember the attempted color so a failed write is retried on
+                        // the next refresh interval instead of every daemon tick.
+                        st.keyboard_applied_hex = hex.clone();
+                        st.keyboard_status = format!("ERROR · {e}");
+                    }
+                }
+            }
+
             let guard = lock.lock().unwrap();
             if !guard.shutting_down {
                 // Foreground/minimize/move events wake us immediately; this timeout only
@@ -449,6 +514,8 @@ pub fn build_snapshot(shared: &SharedEngine) -> AppSnapshot {
                 .unwrap_or_default(),
         },
         last_notice: st.last_notice.clone(),
+        keyboard_available: st.keyboard_available,
+        keyboard_status: st.keyboard_status.clone(),
     }
 }
 
