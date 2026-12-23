@@ -9,13 +9,24 @@
   let lastFailedDownload = null;
   let pendingDeleteId = null;
   let pendingQuitConfirm = false;
+  let libFilter = "all"; // "all" | "favorites" | "pinned"
+  let libSort = "recent"; // "recent" | "title" | "size"
+  let editingPlaylistId = null; // null | "__NEW__" | playlist_id
+  let editingPlaylistSelected = new Set();
 
   // Render keys to prevent destructive DOM wipes during 900ms telemetry updates
   let lastSwitcherKey = "";
   let lastQuickStripKey = "";
   let lastLibraryKey = "";
+  let lastPlaylistsKey = "";
   let lastPreviewKey = "";
   let lastSummaryKey = "";
+  let sliderTimers = {};
+
+  function sendDebounced(key, cmd, payload, delayMs = 60) {
+    clearTimeout(sliderTimers[key]);
+    sliderTimers[key] = setTimeout(() => send(cmd, payload), delayMs);
+  }
 
   function send(cmd, payload = {}) {
     if (hasIpc) {
@@ -196,10 +207,28 @@
     });
 
     document.getElementById("nav-lib-count").textContent = String(state.library.length);
+    document.getElementById("nav-pl-count").textContent = String((state.playlists || []).length);
     document.getElementById("telemetry-daemon-ram").textContent = `${state.memory.daemon_mb.toFixed(1)} MB`;
     document.getElementById("telemetry-players-ram").textContent = `${state.memory.players_mb.toFixed(1)} MB`;
+    document.getElementById("telemetry-daemon-cpu").textContent = `${(state.memory.daemon_cpu_pct || 0).toFixed(1)}%`;
 
     document.getElementById("topbar-notice").textContent = state.last_notice || "Ready";
+    const smartPill = document.getElementById("topbar-smart-pill");
+    if (smartPill) {
+      let pillText = "";
+      if (state.auto_muted_other_audio) {
+        pillText = "Auto-muted · Other audio";
+      } else if (state.auto_muted_fullscreen) {
+        pillText = "Auto-muted · Fullscreen";
+      } else if (state.memory_pressure_critical) {
+        pillText = "Low memory guard";
+      } else if (state.auto_switch_slot && state.auto_switch_slot !== "off") {
+        pillText = `Auto · ${state.auto_switch_slot}`;
+      }
+      smartPill.textContent = pillText;
+      smartPill.classList.toggle("is-hidden", !pillText);
+    }
+
     const anyPlaying = state.monitors.some((m) => m.state_code === "PLAYING");
     const anyAssigned = state.monitors.some((m) => Boolean(m.assignment.wallpaper_id));
     const statusDot = document.getElementById("global-status-mark");
@@ -224,11 +253,23 @@
     renderDisplaySwitcher();
     renderInspector();
     renderLibrary();
+    renderPlaylists();
     renderAcquire();
     renderRules();
   }
 
   function renderDisplaySwitcher() {
+    const layoutSw = document.getElementById("layout-switcher");
+    if (layoutSw) {
+      layoutSw.classList.toggle("is-hidden", state.monitors.length <= 1);
+      const mode = state.config.layout_mode || "per-monitor";
+      layoutSw.querySelectorAll("[data-layout]").forEach((btn) => {
+        const match = btn.dataset.layout === mode;
+        btn.classList.toggle("is-active", match);
+        btn.setAttribute("aria-pressed", match ? "true" : "false");
+      });
+    }
+
     const switcher = document.getElementById("display-switcher");
     if (!switcher) return;
     const mons = state.monitors;
@@ -368,6 +409,42 @@
       scaleSel.value = mon.assignment.scale_mode || "cover";
     }
 
+    const a = mon.assignment;
+    const spd = a.playback_speed ?? 1.0;
+    const bri = a.brightness ?? 0;
+    const con = a.contrast ?? 0;
+    const sat = a.saturation ?? 0;
+    const hue = a.hue ?? 0;
+    const shp = a.sharpness ?? 0;
+    const rot = a.rotation ?? 0;
+    const isCustomVisual =
+      Math.abs(spd - 1.0) >= 0.01 || bri !== 0 || con !== 0 || sat !== 0 || hue !== 0 || shp !== 0 || rot !== 0;
+
+    document.getElementById("visual-active-badge").textContent = isCustomVisual ? "Modified" : "Default";
+    const syncSlider = (id, lblId, val, fmt = (v) => String(v)) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.disabled = !wp;
+      if (document.activeElement !== el) {
+        el.value = String(val);
+        document.getElementById(lblId).textContent = fmt(val);
+      }
+    };
+    syncSlider("insp-speed", "insp-speed-val", spd, (v) => `${Number(v).toFixed(2)}×`);
+    syncSlider("insp-brightness", "insp-bright-val", bri);
+    syncSlider("insp-contrast", "insp-contrast-val", con);
+    syncSlider("insp-saturation", "insp-sat-val", sat);
+    syncSlider("insp-hue", "insp-hue-val", hue);
+    syncSlider("insp-sharpness", "insp-sharp-val", shp);
+    const rotEl = document.getElementById("insp-rotation");
+    rotEl.disabled = !wp;
+    if (document.activeElement !== rotEl) {
+      rotEl.value = String(rot);
+    }
+    document.getElementById("btn-reset-visuals").disabled = !wp || !isCustomVisual;
+    document.getElementById("btn-mon-prev").disabled = state.library.length < 2;
+    document.getElementById("btn-mon-next").disabled = state.library.length < 2;
+
     renderDetails(wp);
 
     const strip = document.getElementById("quick-library-strip");
@@ -430,21 +507,37 @@
   function renderLibrary() {
     const grid = document.getElementById("library-grid");
     const q = (document.getElementById("lib-search").value || "").trim().toLowerCase();
-    const items = state.library.filter(
-      (item) =>
-        !q ||
-        item.title.toLowerCase().includes(q) ||
-        item.path.toLowerCase().includes(q)
-    );
+
+    document.querySelectorAll("#lib-filter-bar [data-filter]").forEach((btn) => {
+      const active = btn.dataset.filter === libFilter;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+
+    const filtered = state.library.filter((item) => {
+      if (libFilter === "favorites" && !item.favorite) return false;
+      if (libFilter === "pinned" && !item.pinned) return false;
+      if (!q) return true;
+      return item.title.toLowerCase().includes(q) || item.path.toLowerCase().includes(q);
+    });
+
+    const items = filtered.slice().sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      if (libSort === "title") return a.title.localeCompare(b.title);
+      if (libSort === "size") return (b.size_bytes || 0) - (a.size_bytes || 0);
+      return (b.added_at || 0) - (a.added_at || 0);
+    });
 
     document.getElementById("lib-count-label").textContent = `${items.length} item${items.length === 1 ? "" : "s"}`;
 
     const targetMon = state.monitors.find((m) => m.id === selectedMonitorId) || state.monitors[0];
     const libKey = JSON.stringify([
       q,
+      libFilter,
+      libSort,
       targetMon ? targetMon.id : null,
       pendingDeleteId,
-      items.map((i) => [i.id, i.title, i.thumb_path, i.width, i.height, i.size_bytes, i.source]),
+      items.map((i) => [i.id, i.title, i.thumb_path, i.width, i.height, i.size_bytes, i.source, i.media_kind, i.favorite, i.pinned]),
     ]);
     if (libKey === lastLibraryKey) return;
     lastLibraryKey = libKey;
@@ -452,14 +545,14 @@
     if (!items.length) {
       grid.innerHTML = `
         <div class="empty-state" style="grid-column: 1 / -1;">
-          <h3>${state.library.length ? "Nothing matches" : "No videos yet"}</h3>
+          <h3>${state.library.length ? "Nothing matches" : "No wallpapers yet"}</h3>
           <p>${
             state.library.length
-              ? "Clear the filter to see all videos."
-              : "Add MP4, MKV or WebM files, or download free loops."
+              ? "Try a different filter or clear search."
+              : "Add MP4, MKV, WebM, GIF, or image files, or download loops."
           }</p>
           <div class="quick-empty-actions">
-            <button class="btn btn-primary" type="button" id="empty-lib-add">Add videos</button>
+            <button class="btn btn-primary" type="button" id="empty-lib-add">Add media</button>
             <button class="btn btn-ghost" type="button" id="empty-lib-acquire">Get from a site</button>
           </div>
         </div>
@@ -481,7 +574,8 @@
 
     for (const item of items) {
       const tUrl = thumbUrl(item);
-      const resText = item.width && item.height ? `${item.width}×${item.height}` : "VIDEO";
+      const kindLabel = (item.media_kind || "video").toUpperCase();
+      const resText = item.width && item.height ? `${item.width}×${item.height}` : kindLabel;
       const isConfirming = pendingDeleteId === item.id;
       const isDownloaded = item.source !== "local";
 
@@ -492,11 +586,27 @@
       thumbDiv.className = "media-thumb";
       attachThumbImage(thumbDiv, tUrl, item.title, resText);
 
+      const badges = document.createElement("div");
+      badges.className = "card-badges";
+      badges.innerHTML = `
+        <button class="icon-toggle ${item.pinned ? "is-active" : ""}" data-badge="pin" type="button" title="Pin to top" aria-pressed="${item.pinned ? "true" : "false"}">↑</button>
+        <button class="icon-toggle ${item.favorite ? "is-active" : ""}" data-badge="fav" type="button" title="Favorite" aria-pressed="${item.favorite ? "true" : "false"}">★</button>
+      `;
+      badges.querySelector('[data-badge="pin"]').addEventListener("click", (e) => {
+        e.stopPropagation();
+        send("toggle_pin", { id: item.id });
+      });
+      badges.querySelector('[data-badge="fav"]').addEventListener("click", (e) => {
+        e.stopPropagation();
+        send("toggle_favorite", { id: item.id });
+      });
+      thumbDiv.appendChild(badges);
+
       const body = document.createElement("div");
       body.className = "media-body";
       body.innerHTML = `
         <h3 class="media-title" title="${escapeHtml(item.path)}">${escapeHtml(item.title)}</h3>
-        <div class="media-meta">${resText} · ${formatBytes(item.size_bytes)} · ${escapeHtml(item.source.toUpperCase())}</div>
+        <div class="media-meta">${resText} · ${formatBytes(item.size_bytes)} · ${escapeHtml(kindLabel)}</div>
         <div class="media-actions">
           ${
             isConfirming
@@ -574,22 +684,166 @@
 
   }
 
+  function formatInterval(secs) {
+    if (!secs) return "Manual only";
+    if (secs < 60) return `Every ${secs}s`;
+    if (secs < 3600) return `Every ${Math.round(secs / 60)}m`;
+    return `Every ${Math.round(secs / 3600)}h`;
+  }
+
+  function renderPlaylists() {
+    const listEl = document.getElementById("playlist-list");
+    const editorEl = document.getElementById("playlist-editor");
+    if (!listEl || !editorEl) return;
+
+    const playlists = state.playlists || [];
+    const targetMon = state.monitors.find((m) => m.id === selectedMonitorId) || state.monitors[0];
+    const activePlId = targetMon?.assignment?.playlist_id || null;
+
+    // Auto-Switch section
+    const c = state.config;
+    const modeSel = document.getElementById("cfg-autoswitch-mode");
+    if (document.activeElement !== modeSel) {
+      modeSel.value = c.auto_switch_mode || "off";
+    }
+    document.getElementById("row-autoswitch-hours").classList.toggle("is-hidden", (c.auto_switch_mode || "off") !== "schedule");
+    if (document.activeElement !== document.getElementById("cfg-day-hour")) {
+      document.getElementById("cfg-day-hour").value = String(c.auto_switch_day_hour ?? 6);
+    }
+    if (document.activeElement !== document.getElementById("cfg-night-hour")) {
+      document.getElementById("cfg-night-hour").value = String(c.auto_switch_night_hour ?? 18);
+    }
+
+    const daySel = document.getElementById("cfg-autoswitch-day");
+    const nightSel = document.getElementById("cfg-autoswitch-night");
+    const key = JSON.stringify([
+      playlists,
+      activePlId,
+      targetMon?.id,
+      editingPlaylistId,
+      Array.from(editingPlaylistSelected),
+      state.library.map((w) => [w.id, w.title]),
+      c.auto_switch_day_id,
+      c.auto_switch_night_id,
+    ]);
+    if (key === lastPlaylistsKey) return;
+    lastPlaylistsKey = key;
+
+    const buildOptions = (sel, current) => {
+      sel.innerHTML = `<option value="">None</option>` +
+        state.library.map((w) => `<option value="${escapeHtml(w.id)}">${escapeHtml(w.title)}</option>`).join("");
+      sel.value = current || "";
+    };
+    if (document.activeElement !== daySel) buildOptions(daySel, c.auto_switch_day_id);
+    if (document.activeElement !== nightSel) buildOptions(nightSel, c.auto_switch_night_id);
+
+    if (!playlists.length && !editingPlaylistId) {
+      listEl.innerHTML = `
+        <div class="empty-state">
+          <h3>No playlists yet</h3>
+          <p>Group wallpapers into a timed rotation queue with optional shuffle.</p>
+          <button class="btn btn-primary" type="button" id="empty-pl-new">Create playlist</button>
+        </div>
+      `;
+      document.getElementById("empty-pl-new")?.addEventListener("click", () => {
+        openPlaylistEditor(null);
+      });
+    } else {
+      listEl.innerHTML = "";
+      for (const pl of playlists) {
+        const card = document.createElement("article");
+        card.className = `playlist-card ${activePlId === pl.id ? "is-active" : ""}`;
+        card.innerHTML = `
+          <div class="playlist-card-head">
+            <h3>${escapeHtml(pl.name)}</h3>
+            <span class="playlist-card-meta">${pl.items.length} item${pl.items.length === 1 ? "" : "s"} · ${formatInterval(pl.interval_secs)}${pl.shuffle ? " · Shuffle" : ""}</span>
+          </div>
+          <div class="media-actions">
+            <button class="btn btn-primary" data-pl-act="apply" type="button">${activePlId === pl.id ? "Restart" : "Play"}</button>
+            <button class="btn btn-secondary" data-pl-act="apply-all" type="button">All displays</button>
+            <button class="link-btn" data-pl-act="edit" type="button">Edit</button>
+            <button class="link-btn" data-pl-act="delete" type="button">Delete</button>
+          </div>
+        `;
+        card.querySelector('[data-pl-act="apply"]').addEventListener("click", () => {
+          if (targetMon) send("assign_playlist", { monitor_id: targetMon.id, playlist_id: pl.id });
+        });
+        card.querySelector('[data-pl-act="apply-all"]').addEventListener("click", () => {
+          send("assign_playlist", { monitor_id: "__ALL__", playlist_id: pl.id });
+        });
+        card.querySelector('[data-pl-act="edit"]').addEventListener("click", () => {
+          openPlaylistEditor(pl);
+        });
+        card.querySelector('[data-pl-act="delete"]').addEventListener("click", () => {
+          send("delete_playlist", { id: pl.id });
+        });
+        listEl.appendChild(card);
+      }
+    }
+
+    editorEl.classList.toggle("is-hidden", !editingPlaylistId);
+    if (editingPlaylistId) {
+      renderPlaylistPicker();
+    }
+  }
+
+  function openPlaylistEditor(pl) {
+    editingPlaylistId = pl ? pl.id : "__NEW__";
+    document.getElementById("pl-editor-title").textContent = pl ? `Edit "${pl.name}"` : "Create playlist";
+    document.getElementById("pl-name-input").value = pl ? pl.name : "";
+    document.getElementById("pl-interval-select").value = String(pl ? pl.interval_secs : 300);
+    document.getElementById("pl-shuffle-check").checked = Boolean(pl && pl.shuffle);
+    editingPlaylistSelected = new Set(pl ? pl.items : state.library.slice(0, 4).map((w) => w.id));
+    lastPlaylistsKey = "";
+    renderPlaylists();
+  }
+
+  function renderPlaylistPicker() {
+    const picker = document.getElementById("pl-item-picker");
+    document.getElementById("pl-selected-count").textContent = String(editingPlaylistSelected.size);
+    if (!state.library.length) {
+      picker.innerHTML = `<div class="preview-empty">Add wallpapers to your Library first.</div>`;
+      return;
+    }
+    picker.innerHTML = "";
+    for (const item of state.library) {
+      const row = document.createElement("label");
+      row.className = "pl-picker-row";
+      const checked = editingPlaylistSelected.has(item.id);
+      row.innerHTML = `<input type="checkbox" ${checked ? "checked" : ""} /> <span>${escapeHtml(item.title)}</span>`;
+      row.querySelector("input").addEventListener("change", (e) => {
+        if (e.target.checked) editingPlaylistSelected.add(item.id);
+        else editingPlaylistSelected.delete(item.id);
+        document.getElementById("pl-selected-count").textContent = String(editingPlaylistSelected.size);
+      });
+      picker.appendChild(row);
+    }
+  }
+
   function renderRules() {
     const c = state.config;
     document.getElementById("cfg-pause-fullscreen").checked = Boolean(c.pause_on_fullscreen);
     document.getElementById("cfg-pause-maximized").checked = Boolean(c.pause_on_maximized);
+    document.getElementById("cfg-pause-covered").checked = Boolean(c.pause_on_covered);
+    document.getElementById("cfg-pause-lock-display").checked = Boolean(c.pause_on_lock_or_display_off);
     document.getElementById("cfg-pause-battery").checked = Boolean(c.pause_on_battery);
     document.getElementById("cfg-pause-saver").checked = Boolean(c.pause_on_battery_saver);
+    document.getElementById("cfg-reduce-battery").checked = Boolean(c.reduce_motion_on_battery);
     document.getElementById("cfg-aggressive-ram").checked = Boolean(c.aggressive_low_ram);
+    document.getElementById("cfg-low-mem").checked = Boolean(c.low_memory_guard);
     document.getElementById("cfg-hwdec").checked = Boolean(c.hw_decode);
     if (document.activeElement !== document.getElementById("cfg-fps-cap")) {
       document.getElementById("cfg-fps-cap").value = String(c.fps_cap || 0);
     }
+    document.getElementById("cfg-automute-fullscreen").checked = Boolean(c.auto_mute_fullscreen);
+    document.getElementById("cfg-automute-other").checked = Boolean(c.auto_mute_other_audio);
+    document.getElementById("cfg-global-hotkeys").checked = Boolean(c.global_hotkeys);
     document.getElementById("cfg-sync-desktop").checked = Boolean(c.sync_desktop);
     document.getElementById("cfg-sync-lockscreen").checked = Boolean(c.sync_lockscreen);
     if (document.activeElement !== document.getElementById("cfg-sync-seconds")) {
       document.getElementById("cfg-sync-seconds").value = String(c.sync_frame_seconds ?? 1.5);
     }
+    document.getElementById("cfg-restore-quit").checked = Boolean(c.restore_wallpaper_on_quit);
     document.getElementById("cfg-autostart").checked = Boolean(c.start_with_windows);
     document.getElementById("cfg-start-min").checked = Boolean(c.start_minimized);
     document.getElementById("cfg-keyboard-sync").checked = Boolean(c.keyboard_sync);
@@ -598,6 +852,36 @@
       : "Not detected";
     document.getElementById("sys-mpv-path").textContent = state.tools.mpv_path || "Not detected";
     document.getElementById("sys-ytdlp-path").textContent = state.tools.ytdlp_path || "Not detected";
+
+    const chipsBox = document.getElementById("pause-apps-chips");
+    if (chipsBox) {
+      const apps = c.pause_apps || [];
+      chipsBox.innerHTML = "";
+      for (const app of apps) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "pause-chip";
+        chip.title = "Remove from pause list";
+        chip.textContent = `${app} ×`;
+        chip.addEventListener("click", () => {
+          send("update_settings", { pause_apps: apps.filter((x) => x !== app) });
+        });
+        chipsBox.appendChild(chip);
+      }
+      for (const suggest of ["obs64.exe", "code.exe", "premiere.exe"]) {
+        if (!apps.includes(suggest)) {
+          const s = document.createElement("button");
+          s.type = "button";
+          s.className = "pause-chip is-suggest";
+          s.title = `Add ${suggest}`;
+          s.textContent = `+ ${suggest}`;
+          s.addEventListener("click", () => {
+            send("update_settings", { pause_apps: [...apps, suggest] });
+          });
+          chipsBox.appendChild(s);
+        }
+      }
+    }
   }
 
   function renderQuitControls() {
@@ -682,6 +966,107 @@
     document.getElementById("btn-open-folder").addEventListener("click", () => send("open_data_folder"));
     document.getElementById("btn-goto-library").addEventListener("click", () => setActiveTab("library", true));
     document.getElementById("lib-search").addEventListener("input", renderLibrary);
+    document.getElementById("lib-sort").addEventListener("change", (e) => {
+      libSort = e.target.value;
+      renderLibrary();
+    });
+    document.getElementById("lib-filter-bar").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-filter]");
+      if (!btn) return;
+      libFilter = btn.dataset.filter;
+      renderLibrary();
+    });
+
+    document.getElementById("layout-switcher")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-layout]");
+      if (!btn) return;
+      send("update_settings", { layout_mode: btn.dataset.layout });
+    });
+
+    document.getElementById("btn-mon-prev").addEventListener("click", () => send("prev_wallpaper"));
+    document.getElementById("btn-mon-next").addEventListener("click", () => send("next_wallpaper"));
+    document.getElementById("btn-pl-prev").addEventListener("click", () => send("prev_wallpaper"));
+    document.getElementById("btn-pl-next").addEventListener("click", () => send("next_wallpaper"));
+    document.getElementById("btn-pl-new").addEventListener("click", () => openPlaylistEditor(null));
+    document.getElementById("btn-pl-cancel").addEventListener("click", () => {
+      editingPlaylistId = null;
+      lastPlaylistsKey = "";
+      renderPlaylists();
+    });
+    document.getElementById("playlist-editor").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("pl-name-input").value.trim();
+      const interval_secs = Number(document.getElementById("pl-interval-select").value) || 0;
+      const shuffle = document.getElementById("pl-shuffle-check").checked;
+      send("save_playlist", {
+        id: editingPlaylistId === "__NEW__" ? null : editingPlaylistId,
+        name,
+        items: Array.from(editingPlaylistSelected),
+        interval_secs,
+        shuffle,
+      });
+      editingPlaylistId = null;
+      lastPlaylistsKey = "";
+    });
+
+    document.getElementById("cfg-autoswitch-mode").addEventListener("change", (e) => {
+      send("update_settings", { auto_switch_mode: e.target.value });
+    });
+    document.getElementById("cfg-autoswitch-day").addEventListener("change", (e) => {
+      send("update_settings", { auto_switch_day_id: e.target.value || null });
+    });
+    document.getElementById("cfg-autoswitch-night").addEventListener("change", (e) => {
+      send("update_settings", { auto_switch_night_id: e.target.value || null });
+    });
+    document.getElementById("cfg-day-hour").addEventListener("change", (e) => {
+      send("update_settings", { auto_switch_day_hour: Number(e.target.value) || 0 });
+    });
+    document.getElementById("cfg-night-hour").addEventListener("change", (e) => {
+      send("update_settings", { auto_switch_night_hour: Number(e.target.value) || 0 });
+    });
+
+    const addPauseApp = () => {
+      const inp = document.getElementById("cfg-pause-app-input");
+      const val = inp.value.trim().toLowerCase();
+      if (!val) return;
+      const normalized = val.endsWith(".exe") ? val : `${val}.exe`;
+      const cur = state?.config?.pause_apps || [];
+      if (!cur.includes(normalized)) {
+        send("update_settings", { pause_apps: [...cur, normalized] });
+      }
+      inp.value = "";
+    };
+    document.getElementById("btn-add-pause-app").addEventListener("click", addPauseApp);
+    document.getElementById("cfg-pause-app-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addPauseApp();
+      }
+    });
+
+    const bindMonSlider = (id, lblId, key, fmt = (v) => String(v), numFn = Number) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("input", (e) => {
+        document.getElementById(lblId).textContent = fmt(e.target.value);
+        const mon = state?.monitors.find((m) => m.id === selectedMonitorId);
+        if (mon) sendDebounced(id, "update_monitor", { monitor_id: mon.id, [key]: numFn(e.target.value) });
+      });
+    };
+    bindMonSlider("insp-speed", "insp-speed-val", "playback_speed", (v) => `${Number(v).toFixed(2)}×`, Number);
+    bindMonSlider("insp-brightness", "insp-bright-val", "brightness", (v) => String(v), Math.round);
+    bindMonSlider("insp-contrast", "insp-contrast-val", "contrast", (v) => String(v), Math.round);
+    bindMonSlider("insp-saturation", "insp-sat-val", "saturation", (v) => String(v), Math.round);
+    bindMonSlider("insp-hue", "insp-hue-val", "hue", (v) => String(v), Math.round);
+    bindMonSlider("insp-sharpness", "insp-sharp-val", "sharpness", (v) => String(v), Math.round);
+    document.getElementById("insp-rotation").addEventListener("change", (e) => {
+      const mon = state?.monitors.find((m) => m.id === selectedMonitorId);
+      if (mon) send("update_monitor", { monitor_id: mon.id, rotation: Number(e.target.value) });
+    });
+    document.getElementById("btn-reset-visuals").addEventListener("click", () => {
+      const mon = state?.monitors.find((m) => m.id === selectedMonitorId);
+      if (mon) send("reset_monitor_visuals", { monitor_id: mon.id });
+    });
 
     document.getElementById("btn-mon-pause").addEventListener("click", () => {
       const mon = state?.monitors.find((m) => m.id === selectedMonitorId);
@@ -746,12 +1131,20 @@
     };
     bindCheck("cfg-pause-fullscreen", "pause_on_fullscreen");
     bindCheck("cfg-pause-maximized", "pause_on_maximized");
+    bindCheck("cfg-pause-covered", "pause_on_covered");
+    bindCheck("cfg-pause-lock-display", "pause_on_lock_or_display_off");
     bindCheck("cfg-pause-battery", "pause_on_battery");
     bindCheck("cfg-pause-saver", "pause_on_battery_saver");
+    bindCheck("cfg-reduce-battery", "reduce_motion_on_battery");
     bindCheck("cfg-aggressive-ram", "aggressive_low_ram");
+    bindCheck("cfg-low-mem", "low_memory_guard");
     bindCheck("cfg-hwdec", "hw_decode");
+    bindCheck("cfg-automute-fullscreen", "auto_mute_fullscreen");
+    bindCheck("cfg-automute-other", "auto_mute_other_audio");
+    bindCheck("cfg-global-hotkeys", "global_hotkeys");
     bindCheck("cfg-sync-desktop", "sync_desktop");
     bindCheck("cfg-sync-lockscreen", "sync_lockscreen");
+    bindCheck("cfg-restore-quit", "restore_wallpaper_on_quit");
     bindCheck("cfg-autostart", "start_with_windows");
     bindCheck("cfg-start-min", "start_minimized");
     bindCheck("cfg-keyboard-sync", "keyboard_sync");
@@ -781,22 +1174,43 @@
         config: {
           theme: "obsidian",
           accent: "auto",
+          layout_mode: "per-monitor",
           pause_on_fullscreen: true,
           pause_on_maximized: true,
+          pause_on_covered: false,
+          pause_on_lock_or_display_off: true,
           pause_on_battery: true,
           pause_on_battery_saver: true,
+          reduce_motion_on_battery: false,
+          pause_apps: [],
           aggressive_low_ram: true,
+          low_memory_guard: true,
           hw_decode: true,
           fps_cap: 30,
           sync_desktop: true,
           sync_lockscreen: true,
           sync_frame_seconds: 1.5,
+          restore_wallpaper_on_quit: false,
           global_muted: true,
           global_paused: false,
+          auto_mute_fullscreen: true,
+          auto_mute_other_audio: true,
+          global_hotkeys: true,
+          auto_switch_mode: "off",
+          auto_switch_day_id: null,
+          auto_switch_night_id: null,
+          auto_switch_day_hour: 6,
+          auto_switch_night_hour: 18,
           start_with_windows: false,
           start_minimized: false,
           keyboard_sync: false,
         },
+        playlists: [],
+        auto_muted_other_audio: false,
+        auto_muted_fullscreen: false,
+        hotkeys_active: true,
+        memory_pressure_critical: false,
+        auto_switch_slot: "off",
         resolved_accent_hex: "#10893e",
         sync_state: "idle",
         sync_detail: "",

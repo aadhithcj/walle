@@ -21,6 +21,10 @@
           aria-selected="false" aria-controls="tab-library" tabindex="-1" type="button">
           Library <span class="nav-count" id="nav-lib-count">0</span>
         </button>
+        <button id="nav-tab-playlists" class="nav-btn" data-tab="playlists" role="tab"
+          aria-selected="false" aria-controls="tab-playlists" tabindex="-1" type="button">
+          Playlists <span class="nav-count" id="nav-pl-count">0</span>
+        </button>
         <button id="nav-tab-acquire" class="nav-btn" data-tab="acquire" role="tab"
           aria-selected="false" aria-controls="tab-acquire" tabindex="-1" type="button">Discover</button>
         <button id="nav-tab-rules" class="nav-btn" data-tab="rules" role="tab"
@@ -31,6 +35,7 @@
         <dl class="ram-readout">
           <div><dt>App RAM</dt><dd id="telemetry-daemon-ram">0.0 MB</dd></div>
           <div><dt>Video RAM</dt><dd id="telemetry-players-ram">0.0 MB</dd></div>
+          <div><dt>Engine CPU</dt><dd id="telemetry-daemon-cpu">0.0%</dd></div>
         </dl>
         <button class="btn btn-ghost btn-full" id="btn-hide-tray" type="button" title="Close the window; WALLE keeps running in the system tray">Hide to tray</button>
       </div>
@@ -41,6 +46,7 @@
         <div class="topbar-left" aria-live="polite">
           <span class="status-dot" id="global-status-mark" aria-hidden="true"></span>
           <span class="topbar-notice" id="topbar-notice">Ready</span>
+          <span class="status-pill is-hidden" id="topbar-smart-pill"></span>
         </div>
         <div class="topbar-controls">
           <button class="btn btn-control" id="btn-global-pause" type="button" aria-pressed="false">
@@ -58,8 +64,13 @@
           <div class="panel-header">
             <h1 class="panel-title">Displays</h1>
             <div class="header-actions">
+              <div class="display-switcher is-hidden" id="layout-switcher" role="group" aria-label="Multi-display layout">
+                <button type="button" class="display-tab-btn is-active" data-layout="per-monitor">Separate</button>
+                <button type="button" class="display-tab-btn" data-layout="duplicate">Duplicate</button>
+                <button type="button" class="display-tab-btn" data-layout="span">Span</button>
+              </div>
               <div class="display-switcher" id="display-switcher" role="group" aria-label="Select display"></div>
-              <button class="btn btn-primary" id="btn-import-quick" type="button">Add videos</button>
+              <button class="btn btn-primary" id="btn-import-quick" type="button">Add media</button>
             </div>
           </div>
 
@@ -94,6 +105,7 @@
                     <option value="cover">Fill screen</option>
                     <option value="contain">Fit inside</option>
                     <option value="stretch">Stretch</option>
+                    <option value="center">Center (1:1)</option>
                   </select>
                 </label>
                 <label class="field" for="insp-volume" id="field-volume">
@@ -101,6 +113,51 @@
                   <input type="range" id="insp-volume" min="0" max="100" value="60" />
                 </label>
               </div>
+
+              <details class="visual-drawer" id="visual-drawer">
+                <summary class="visual-summary">
+                  <span>Playback &amp; visual adjustments</span>
+                  <span class="visual-badge" id="visual-active-badge">Default</span>
+                </summary>
+                <div class="visual-grid">
+                  <label class="field" for="insp-speed">
+                    <span class="field-label">Speed <b id="insp-speed-val">1.00×</b></span>
+                    <input type="range" id="insp-speed" min="0.25" max="4" step="0.05" value="1" />
+                  </label>
+                  <label class="field" for="insp-rotation">
+                    <span class="field-label">Rotation</span>
+                    <select id="insp-rotation">
+                      <option value="0">0°</option>
+                      <option value="90">90°</option>
+                      <option value="180">180°</option>
+                      <option value="270">270°</option>
+                    </select>
+                  </label>
+                  <label class="field" for="insp-brightness">
+                    <span class="field-label">Brightness <b id="insp-bright-val">0</b></span>
+                    <input type="range" id="insp-brightness" min="-100" max="100" step="1" value="0" />
+                  </label>
+                  <label class="field" for="insp-contrast">
+                    <span class="field-label">Contrast <b id="insp-contrast-val">0</b></span>
+                    <input type="range" id="insp-contrast" min="-100" max="100" step="1" value="0" />
+                  </label>
+                  <label class="field" for="insp-saturation">
+                    <span class="field-label">Saturation <b id="insp-sat-val">0</b></span>
+                    <input type="range" id="insp-saturation" min="-100" max="100" step="1" value="0" />
+                  </label>
+                  <label class="field" for="insp-hue">
+                    <span class="field-label">Hue <b id="insp-hue-val">0</b></span>
+                    <input type="range" id="insp-hue" min="-100" max="100" step="1" value="0" />
+                  </label>
+                  <label class="field" for="insp-sharpness">
+                    <span class="field-label">Sharpness <b id="insp-sharp-val">0</b></span>
+                    <input type="range" id="insp-sharpness" min="0" max="100" step="5" value="0" />
+                  </label>
+                  <div class="visual-reset-cell">
+                    <button class="link-btn" id="btn-reset-visuals" type="button">Reset adjustments</button>
+                  </div>
+                </div>
+              </details>
 
               <div class="wp-details" id="insp-details">
                 <dl id="insp-details-list"></dl>
@@ -118,6 +175,8 @@
               </div>
 
               <div class="text-actions">
+                <button class="link-btn" id="btn-mon-prev" type="button">Previous</button>
+                <button class="link-btn" id="btn-mon-next" type="button">Next</button>
                 <button class="link-btn" id="btn-mon-apply-all" type="button">Use on all displays</button>
                 <button class="link-btn" id="btn-mon-clear" type="button">Clear</button>
               </div>
@@ -140,16 +199,110 @@
             <h1 class="panel-title">Library</h1>
             <div class="header-actions">
               <button class="btn btn-ghost" id="btn-open-folder" type="button">Open folder</button>
-              <button class="btn btn-primary" id="btn-import-files" type="button">Add videos</button>
+              <button class="btn btn-primary" id="btn-import-files" type="button">Add media</button>
             </div>
           </div>
 
           <div class="toolbar">
             <input type="search" id="lib-search" class="text-input" placeholder="Filter by title or path" aria-label="Filter library" />
+            <div class="display-switcher" id="lib-filter-bar" role="group" aria-label="Library filter">
+              <button type="button" class="display-tab-btn is-active" data-filter="all">All</button>
+              <button type="button" class="display-tab-btn" data-filter="favorites">Favorites</button>
+              <button type="button" class="display-tab-btn" data-filter="pinned">Pinned</button>
+            </div>
+            <select id="lib-sort" class="compact-select" aria-label="Sort library">
+              <option value="recent">Recent</option>
+              <option value="title">Title</option>
+              <option value="size">File size</option>
+            </select>
             <div class="toolbar-meta" id="lib-count-label">0 items</div>
           </div>
 
           <div class="library-grid" id="library-grid"></div>
+        </section>
+
+        <!-- PLAYLISTS & AUTO-SWITCH -->
+        <section class="tab-panel" id="tab-playlists" role="tabpanel" aria-labelledby="nav-tab-playlists" tabindex="0">
+          <div class="panel-header">
+            <h1 class="panel-title">Playlists</h1>
+            <div class="header-actions">
+              <button class="btn btn-ghost" id="btn-pl-prev" type="button">Previous</button>
+              <button class="btn btn-ghost" id="btn-pl-next" type="button">Next</button>
+              <button class="btn btn-primary" id="btn-pl-new" type="button">New playlist</button>
+            </div>
+          </div>
+
+          <div class="playlists-layout">
+            <div class="playlist-col">
+              <div id="playlist-list" class="playlist-list"></div>
+
+              <form class="playlist-editor is-hidden" id="playlist-editor">
+                <h2 class="group-title" id="pl-editor-title">Create playlist</h2>
+                <div class="pl-editor-body">
+                  <div class="field-grid">
+                    <label class="field" for="pl-name-input">
+                      <span class="field-label">Playlist name</span>
+                      <input type="text" id="pl-name-input" class="text-input" placeholder="e.g. Ambient Night" required />
+                    </label>
+                    <label class="field" for="pl-interval-select">
+                      <span class="field-label">Rotate every</span>
+                      <select id="pl-interval-select">
+                        <option value="0">Manual only</option>
+                        <option value="30">30 seconds</option>
+                        <option value="60">1 minute</option>
+                        <option value="300" selected>5 minutes</option>
+                        <option value="900">15 minutes</option>
+                        <option value="1800">30 minutes</option>
+                        <option value="3600">1 hour</option>
+                        <option value="21600">6 hours</option>
+                        <option value="86400">24 hours</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="toggle-row toggle-row-plain" for="pl-shuffle-check">
+                    <span><strong>Shuffle order</strong><span>Pick a random wallpaper instead of sequential rotation.</span></span>
+                    <input type="checkbox" id="pl-shuffle-check" class="brutal-check" />
+                  </label>
+                  <div class="field">
+                    <span class="field-label">Select wallpapers (<b id="pl-selected-count">0</b> selected)</span>
+                    <div class="pl-item-picker" id="pl-item-picker"></div>
+                  </div>
+                  <div class="media-actions">
+                    <button class="btn btn-primary" type="submit">Save playlist</button>
+                    <button class="btn btn-ghost" id="btn-pl-cancel" type="button">Cancel</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <div class="rule-group">
+              <h2 class="group-title">Smart Auto-Switch</h2>
+              <label class="toggle-row" for="cfg-autoswitch-mode">
+                <span><strong>Auto-switch trigger</strong><span>Automatically change wallpaper with Windows theme or time of day.</span></span>
+                <select id="cfg-autoswitch-mode" class="compact-select wide-select">
+                  <option value="off">Off</option>
+                  <option value="theme">Windows Light / Dark</option>
+                  <option value="schedule">Day / Night schedule</option>
+                </select>
+              </label>
+              <label class="toggle-row" for="cfg-autoswitch-day">
+                <span><strong id="lbl-autoswitch-day">Day / Light wallpaper</strong><span>Used during daytime or Windows Light mode.</span></span>
+                <select id="cfg-autoswitch-day" class="compact-select wide-select"></select>
+              </label>
+              <label class="toggle-row" for="cfg-autoswitch-night">
+                <span><strong id="lbl-autoswitch-night">Night / Dark wallpaper</strong><span>Used during nighttime or Windows Dark mode.</span></span>
+                <select id="cfg-autoswitch-night" class="compact-select wide-select"></select>
+              </label>
+              <div class="toggle-row is-hidden" id="row-autoswitch-hours">
+                <span><strong>Schedule hours (24h)</strong><span>Hour when day starts and night starts.</span></span>
+                <div class="hour-pair">
+                  <input type="number" id="cfg-day-hour" class="text-input compact-hour" min="0" max="23" value="6" title="Day start hour" />
+                  <span>→</span>
+                  <input type="number" id="cfg-night-hour" class="text-input compact-hour" min="0" max="23" value="18" title="Night start hour" />
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- DISCOVER -->
@@ -226,6 +379,14 @@
                 <span><strong>Maximized windows</strong><span>Any maximized app on that display.</span></span>
                 <input type="checkbox" id="cfg-pause-maximized" class="brutal-check" />
               </label>
+              <label class="toggle-row" for="cfg-pause-covered">
+                <span><strong>Covered desktop (85%+)</strong><span>Two snapped apps or floating windows covering the screen.</span></span>
+                <input type="checkbox" id="cfg-pause-covered" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-pause-lock-display">
+                <span><strong>Screen off or locked</strong><span>Stop decoding while the monitor sleeps or PC is locked.</span></span>
+                <input type="checkbox" id="cfg-pause-lock-display" class="brutal-check" />
+              </label>
               <label class="toggle-row" for="cfg-pause-battery">
                 <span><strong>On battery</strong><span>When the charger is unplugged.</span></span>
                 <input type="checkbox" id="cfg-pause-battery" class="brutal-check" />
@@ -234,13 +395,32 @@
                 <span><strong>Battery saver</strong><span>When Windows Energy Saver is on.</span></span>
                 <input type="checkbox" id="cfg-pause-saver" class="brutal-check" />
               </label>
+              <div class="pause-apps-box">
+                <div class="pause-apps-head">
+                  <strong>Pause when these apps are active</strong>
+                  <span>Match executable name (e.g. <code>obs64.exe</code>).</span>
+                </div>
+                <div class="pause-apps-input-row">
+                  <input type="text" id="cfg-pause-app-input" class="text-input" placeholder="app.exe" />
+                  <button class="btn btn-secondary compact-btn" id="btn-add-pause-app" type="button">Add app</button>
+                </div>
+                <div class="pause-apps-chips" id="pause-apps-chips"></div>
+              </div>
             </div>
 
             <div class="rule-group">
-              <h2 class="group-title">Performance</h2>
+              <h2 class="group-title">Performance &amp; audio</h2>
               <label class="toggle-row" for="cfg-aggressive-ram">
                 <span><strong>Free memory when paused</strong><span>Closes the player; the still frame stays on your desktop.</span></span>
                 <input type="checkbox" id="cfg-aggressive-ram" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-low-mem">
+                <span><strong>Pause under low memory</strong><span>Hibernate playback when Windows memory is critically tight.</span></span>
+                <input type="checkbox" id="cfg-low-mem" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-reduce-battery">
+                <span><strong>Reduce motion on battery</strong><span>Halve playback speed when unplugged instead of full rate.</span></span>
+                <input type="checkbox" id="cfg-reduce-battery" class="brutal-check" />
               </label>
               <label class="toggle-row" for="cfg-hwdec">
                 <span><strong>Hardware decoding</strong><span>Decode on the GPU to keep CPU use low.</span></span>
@@ -255,10 +435,22 @@
                   <option value="24">24 FPS</option>
                 </select>
               </label>
+              <label class="toggle-row" for="cfg-automute-fullscreen">
+                <span><strong>Auto-mute on fullscreen</strong><span>Silence wallpaper sound when a fullscreen app runs.</span></span>
+                <input type="checkbox" id="cfg-automute-fullscreen" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-automute-other">
+                <span><strong>Auto-mute on other audio</strong><span>Automatically mute while Spotify, browsers, or calls play sound.</span></span>
+                <input type="checkbox" id="cfg-automute-other" class="brutal-check" />
+              </label>
+              <label class="toggle-row" for="cfg-global-hotkeys">
+                <span><strong>Global hotkeys</strong><span>Ctrl+Alt+P pause · M mute · Left/Right switch wallpaper.</span></span>
+                <input type="checkbox" id="cfg-global-hotkeys" class="brutal-check" />
+              </label>
             </div>
 
             <div class="rule-group">
-              <h2 class="group-title">Still frame</h2>
+              <h2 class="group-title">Still frame &amp; restore</h2>
               <label class="toggle-row" for="cfg-sync-desktop">
                 <span><strong>Desktop background</strong><span>Show a frame of the video when playback pauses.</span></span>
                 <input type="checkbox" id="cfg-sync-desktop" class="brutal-check" />
@@ -270,6 +462,10 @@
               <label class="toggle-row" for="cfg-sync-seconds">
                 <span><strong>Capture at (seconds)</strong><span>Where in the video the frame is taken.</span></span>
                 <input type="number" id="cfg-sync-seconds" class="text-input compact-input" min="0" max="60" step="0.5" value="1.5" />
+              </label>
+              <label class="toggle-row" for="cfg-restore-quit">
+                <span><strong>Restore original wallpaper on quit</strong><span>Put back your previous Windows desktop background when exiting.</span></span>
+                <input type="checkbox" id="cfg-restore-quit" class="brutal-check" />
               </label>
             </div>
 

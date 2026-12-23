@@ -1,7 +1,6 @@
-use crate::config::AppConfig;
 use crate::win32_wallpaper::{
-    create_wallpaper_host_window, destroy_host_window, get_process_working_set_mb, set_host_visible,
-    MonitorInfo,
+    create_wallpaper_host_window, destroy_host_window, get_process_working_set_mb,
+    is_host_window_valid, set_host_visible, MonitorInfo,
 };
 use serde_json::json;
 use std::collections::HashMap;
@@ -65,6 +64,36 @@ pub enum PlayerRunState {
     Error(String),
 }
 
+#[derive(Debug, Clone)]
+pub struct PlayParams {
+    pub video_path: String,
+    pub media_kind: String,
+    pub scale_mode: String,
+    pub muted: bool,
+    pub volume: u8,
+    pub speed: f64,
+    pub brightness: i32,
+    pub contrast: i32,
+    pub saturation: i32,
+    pub hue: i32,
+    pub sharpness: i32,
+    pub rotation: u16,
+    pub fps_cap: u32,
+    pub hw_decode: bool,
+}
+
+fn build_vf_string(fps_cap: u32, sharpness: i32, is_image: bool) -> String {
+    let mut parts = Vec::new();
+    if fps_cap > 0 && !is_image {
+        parts.push(format!("fps={}", fps_cap));
+    }
+    if sharpness > 0 {
+        let amt = ((sharpness.clamp(0, 100) as f64) / 100.0) * 1.5;
+        parts.push(format!("lavfi=[unsharp=5:5:{:.2}:5:5:0.0]", amt));
+    }
+    parts.join(",")
+}
+
 pub struct MonitorWorker {
     pub geometry: (i32, i32, i32, i32),
     pub host_hwnd: isize,
@@ -76,8 +105,15 @@ pub struct MonitorWorker {
     pub current_scale: String,
     pub current_hwdec: bool,
     pub current_fps_cap: u32,
+    pub current_vf: String,
     pub muted: bool,
     pub volume: u8,
+    pub speed: f64,
+    pub brightness: i32,
+    pub contrast: i32,
+    pub saturation: i32,
+    pub hue: i32,
+    pub rotation: u16,
     pub state: PlayerRunState,
     pub last_error: Option<String>,
 }
@@ -102,8 +138,15 @@ impl MonitorWorker {
             current_scale: "cover".to_string(),
             current_hwdec: true,
             current_fps_cap: 0,
+            current_vf: String::new(),
             muted: true,
             volume: 60,
+            speed: 1.0,
+            brightness: 0,
+            contrast: 0,
+            saturation: 0,
+            hue: 0,
+            rotation: 0,
             state: PlayerRunState::Idle,
             last_error: if host_hwnd == 0 {
                 Some("Could not attach WorkerW host window".to_string())
@@ -111,6 +154,17 @@ impl MonitorWorker {
                 None
             },
         }
+    }
+
+    pub fn pid(&mut self) -> Option<u32> {
+        if let Some(child) = self.child.as_mut() {
+            if let Ok(Some(_)) = child.try_wait() {
+                self.child = None;
+                return None;
+            }
+            return Some(child.id());
+        }
+        None
     }
 
     pub fn working_set_mb(&mut self) -> f64 {
@@ -160,13 +214,15 @@ impl MonitorWorker {
         &mut self,
         mpv_exe: &Path,
         monitor: &MonitorInfo,
-        video_path: &str,
-        scale_mode: &str,
-        muted: bool,
-        volume: u8,
-        cfg: &AppConfig,
+        p: &PlayParams,
     ) {
         self.paused_since = None;
+        if self.host_hwnd != 0 && !is_host_window_valid(self.host_hwnd) {
+            self.stop_process();
+            destroy_host_window(self.host_hwnd);
+            self.host_hwnd = 0;
+            self.host_visible = false;
+        }
         if self.host_hwnd == 0 {
             self.host_hwnd = create_wallpaper_host_window(monitor).unwrap_or(0);
             self.host_visible = self.host_hwnd != 0;
@@ -176,17 +232,31 @@ impl MonitorWorker {
             return;
         }
 
+        let is_image = p.media_kind == "image";
+        let vf = build_vf_string(p.fps_cap, p.sharpness, is_image);
+        let uses_sw_vf = p.sharpness > 0;
+        let prev_uses_sw_vf = self.current_vf.contains("unsharp");
+
         let needs_respawn = self.child.as_mut().map_or(true, |c| {
             c.try_wait().ok().flatten().is_some()
-        }) || self.current_video.as_deref() != Some(video_path)
-            || self.current_scale != scale_mode
-            || self.current_hwdec != cfg.hw_decode
-            || self.current_fps_cap != cfg.fps_cap;
+        }) || self.current_video.as_deref() != Some(p.video_path.as_str())
+            || self.current_hwdec != p.hw_decode
+            || (uses_sw_vf != prev_uses_sw_vf);
 
         if needs_respawn {
             self.stop_process();
             set_host_visible(self.host_hwnd, true);
             self.host_visible = true;
+
+            let speed = p.speed.clamp(0.1, 4.0);
+            let brightness = p.brightness.clamp(-100, 100);
+            let contrast = p.contrast.clamp(-100, 100);
+            let saturation = p.saturation.clamp(-100, 100);
+            let hue = p.hue.clamp(-100, 100);
+            let rotation = match p.rotation {
+                90 | 180 | 270 => p.rotation,
+                _ => 0,
+            };
 
             let mut cmd = Command::new(mpv_exe);
             cmd.creation_flags(CREATE_NO_WINDOW)
@@ -201,6 +271,10 @@ impl MonitorWorker {
                 .arg("--gpu-api=d3d11")
                 .arg("--gpu-context=d3d11")
                 .arg("--d3d11-sync-interval=1")
+                .arg("--d3d11-output-format=rgba8")
+                .arg("--profile=fast")
+                .arg("--cscale=bilinear")
+                .arg("--gpu-dumb-mode=yes")
                 .arg("--media-controls=no")
                 .arg("--input-media-keys=no")
                 .arg("--no-osc")
@@ -212,42 +286,73 @@ impl MonitorWorker {
                 .arg("--demuxer-max-bytes=12M")
                 .arg("--demuxer-max-back-bytes=2M")
                 .arg("--vd-lavc-threads=2")
-                .arg("--sws-fast=yes")
-                .arg(if cfg.hw_decode {
+                .arg(if p.hw_decode {
                     "--hwdec=auto-safe"
                 } else {
                     "--hwdec=no"
                 })
-                .arg(format!("--mute={}", if muted { "yes" } else { "no" }))
-                .arg(format!("--volume={}", volume));
+                .arg(if p.hw_decode && !uses_sw_vf {
+                    "--d3d11va-zero-copy=yes"
+                } else {
+                    "--d3d11va-zero-copy=no"
+                })
+                .arg(format!("--mute={}", if p.muted { "yes" } else { "no" }))
+                .arg(format!("--volume={}", p.volume))
+                .arg(format!("--speed={:.2}", speed))
+                .arg(format!("--brightness={}", brightness))
+                .arg(format!("--contrast={}", contrast))
+                .arg(format!("--saturation={}", saturation))
+                .arg(format!("--hue={}", hue))
+                .arg(format!("--video-rotate={}", rotation));
 
-            match scale_mode {
+            if is_image {
+                cmd.arg("--image-display-duration=inf");
+            }
+
+            match p.scale_mode.as_str() {
                 "contain" => {
-                    cmd.arg("--keepaspect=yes").arg("--panscan=0.0");
+                    cmd.arg("--keepaspect=yes")
+                        .arg("--panscan=0.0")
+                        .arg("--video-unscaled=no");
                 }
                 "stretch" => {
-                    cmd.arg("--keepaspect=no");
+                    cmd.arg("--keepaspect=no")
+                        .arg("--video-unscaled=no");
+                }
+                "center" => {
+                    cmd.arg("--keepaspect=yes")
+                        .arg("--panscan=0.0")
+                        .arg("--video-unscaled=yes");
                 }
                 _ => {
-                    cmd.arg("--keepaspect=yes").arg("--panscan=1.0");
+                    cmd.arg("--keepaspect=yes")
+                        .arg("--panscan=1.0")
+                        .arg("--video-unscaled=no");
                 }
             }
 
-            if cfg.fps_cap > 0 {
-                cmd.arg(format!("--vf=fps={}", cfg.fps_cap));
+            if !vf.is_empty() {
+                cmd.arg(format!("--vf={}", vf));
             }
 
-            cmd.arg(video_path);
+            cmd.arg(&p.video_path);
 
             match cmd.spawn() {
                 Ok(child) => {
                     self.child = Some(child);
-                    self.current_video = Some(video_path.to_string());
-                    self.current_scale = scale_mode.to_string();
-                    self.current_hwdec = cfg.hw_decode;
-                    self.current_fps_cap = cfg.fps_cap;
-                    self.muted = muted;
-                    self.volume = volume;
+                    self.current_video = Some(p.video_path.clone());
+                    self.current_scale = p.scale_mode.clone();
+                    self.current_hwdec = p.hw_decode;
+                    self.current_fps_cap = p.fps_cap;
+                    self.current_vf = vf;
+                    self.muted = p.muted;
+                    self.volume = p.volume;
+                    self.speed = speed;
+                    self.brightness = brightness;
+                    self.contrast = contrast;
+                    self.saturation = saturation;
+                    self.hue = hue;
+                    self.rotation = rotation;
                     self.last_error = None;
                     self.state = PlayerRunState::Playing;
                 }
@@ -259,7 +364,7 @@ impl MonitorWorker {
             return;
         }
 
-        // Already spawned with matching parameters: ensure unpaused and audio synced
+        // Already spawned with matching media/hwdec: sync all properties live via IPC
         self.paused_since = None;
         if self.state != PlayerRunState::Playing {
             let _ = self.send_ipc(json!({ "command": ["set_property", "pause", false] }));
@@ -268,13 +373,75 @@ impl MonitorWorker {
             set_host_visible(self.host_hwnd, true);
             self.host_visible = true;
         }
-        if self.muted != muted {
-            let _ = self.send_ipc(json!({ "command": ["set_property", "mute", muted] }));
-            self.muted = muted;
+        if self.muted != p.muted {
+            let _ = self.send_ipc(json!({ "command": ["set_property", "mute", p.muted] }));
+            self.muted = p.muted;
         }
-        if self.volume != volume {
-            let _ = self.send_ipc(json!({ "command": ["set_property", "volume", volume] }));
-            self.volume = volume;
+        if self.volume != p.volume {
+            let _ = self.send_ipc(json!({ "command": ["set_property", "volume", p.volume] }));
+            self.volume = p.volume;
+        }
+        if self.current_scale != p.scale_mode {
+            match p.scale_mode.as_str() {
+                "contain" => {
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "keepaspect", true] }));
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "panscan", 0.0] }));
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "video-unscaled", false] }));
+                }
+                "stretch" => {
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "keepaspect", false] }));
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "video-unscaled", false] }));
+                }
+                "center" => {
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "keepaspect", true] }));
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "panscan", 0.0] }));
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "video-unscaled", true] }));
+                }
+                _ => {
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "keepaspect", true] }));
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "video-unscaled", false] }));
+                    let _ = self.send_ipc(json!({ "command": ["set_property", "panscan", 1.0] }));
+                }
+            }
+            self.current_scale = p.scale_mode.clone();
+        }
+        let speed = p.speed.clamp(0.1, 4.0);
+        if (self.speed - speed).abs() > 0.01 {
+            let _ = self.send_ipc(json!({ "command": ["set_property", "speed", speed] }));
+            self.speed = speed;
+        }
+        let brightness = p.brightness.clamp(-100, 100);
+        if self.brightness != brightness {
+            let _ = self.send_ipc(json!({ "command": ["set_property", "brightness", brightness] }));
+            self.brightness = brightness;
+        }
+        let contrast = p.contrast.clamp(-100, 100);
+        if self.contrast != contrast {
+            let _ = self.send_ipc(json!({ "command": ["set_property", "contrast", contrast] }));
+            self.contrast = contrast;
+        }
+        let saturation = p.saturation.clamp(-100, 100);
+        if self.saturation != saturation {
+            let _ = self.send_ipc(json!({ "command": ["set_property", "saturation", saturation] }));
+            self.saturation = saturation;
+        }
+        let hue = p.hue.clamp(-100, 100);
+        if self.hue != hue {
+            let _ = self.send_ipc(json!({ "command": ["set_property", "hue", hue] }));
+            self.hue = hue;
+        }
+        let rotation = match p.rotation {
+            90 | 180 | 270 => p.rotation,
+            _ => 0,
+        };
+        if self.rotation != rotation {
+            let _ = self.send_ipc(json!({ "command": ["set_property", "video-rotate", rotation] }));
+            self.rotation = rotation;
+        }
+        if self.current_vf != vf || self.current_fps_cap != p.fps_cap {
+            let _ = self.send_ipc(json!({ "command": ["set_property", "vf", vf] }));
+            self.current_vf = vf;
+            self.current_fps_cap = p.fps_cap;
         }
         self.state = PlayerRunState::Playing;
     }
@@ -351,6 +518,10 @@ impl PlayerPool {
 
     pub fn total_player_ram_mb(&mut self) -> f64 {
         self.workers.values_mut().map(|w| w.working_set_mb()).sum()
+    }
+
+    pub fn active_pids(&mut self) -> Vec<u32> {
+        self.workers.values_mut().filter_map(|w| w.pid()).collect()
     }
 
     pub fn shutdown_all(&mut self) {

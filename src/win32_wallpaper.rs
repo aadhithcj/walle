@@ -1,48 +1,83 @@
+use crate::hotkeys::HotkeyAction;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Once;
-use windows::core::{w, HSTRING, PCWSTR};
+use windows::core::{w, GUID, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
     GetLastError, BOOL, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
 };
-use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, ScreenToClient, HBRUSH, HDC,
-    HMONITOR, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST,
+    EnumDisplayMonitors, GetMonitorInfoW, ScreenToClient, HBRUSH, HDC, HMONITOR,
+    MONITORINFOEXW,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
     COINIT_MULTITHREADED,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows::Win32::System::Power::{
+    GetSystemPowerStatus, RegisterPowerSettingNotification, POWERBROADCAST_SETTING,
+    SYSTEM_POWER_STATUS,
+};
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows::Win32::System::Registry::{
     RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY_CURRENT_USER,
     KEY_QUERY_VALUE, KEY_SET_VALUE, REG_DWORD, REG_SZ,
 };
+use windows::Win32::System::RemoteDesktop::{
+    WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION,
+};
+use windows::Win32::System::StationsAndDesktops::{
+    CloseDesktop, OpenInputDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_SWITCHDESKTOP,
+};
+use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
 };
-use windows::Win32::UI::Shell::{DesktopWallpaper, IDesktopWallpaper};
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+use windows::Win32::UI::HiDpi::{
+    SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+};
+use windows::Win32::UI::Shell::{DesktopWallpaper, IDesktopWallpaper};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, FindWindowExW,
-    FindWindowW, GetClassNameW, GetMessageW, GetParent, GetWindowLongW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, PostMessageW, RegisterClassW,
-    SendMessageTimeoutW, SetWindowPos, ShowWindow, SystemParametersInfoW, TranslateMessage,
-    EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
-    EVENT_SYSTEM_MOVESIZEEND, GWL_EXSTYLE, HWND_MESSAGE, HWND_TOP, MSG, SMTO_NORMAL,
-    SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETDESKWALLPAPER, SWP_HIDEWINDOW, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_ERASEBKGND, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN,
-    WS_CLIPSIBLINGS, WS_DISABLED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
-    WS_VISIBLE,
+    FindWindowW, GetForegroundWindow, GetMessageW, GetParent,
+    GetWindowThreadProcessId, IsWindow, PostMessageW, RegisterClassW, SendMessageTimeoutW,
+    SetWindowPos, ShowWindow, SystemParametersInfoW, TranslateMessage,
+    DEVICE_NOTIFY_WINDOW_HANDLE, EVENT_SYSTEM_FOREGROUND,
+    EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND,
+    EVENT_SYSTEM_SWITCHEND, EVENT_SYSTEM_SWITCHSTART, HTTRANSPARENT, HWND_MESSAGE, HWND_TOP,
+    MA_NOACTIVATE, MSG, PBT_POWERSETTINGCHANGE, SMTO_ABORTIFHUNG, SMTO_NORMAL, SPIF_SENDCHANGE,
+    SPIF_UPDATEINIFILE, SPI_SETDESKWALLPAPER, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    WM_APP, WM_ERASEBKGND, WM_HOTKEY, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_POWERBROADCAST,
+    WM_SETTINGCHANGE, WM_WTSSESSION_CHANGE, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+    WS_DISABLED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_VISIBLE,
 };
+
+struct DpiContextGuard(DPI_AWARENESS_CONTEXT);
+
+impl DpiContextGuard {
+    pub fn per_monitor_v2() -> Self {
+        let prev = unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+        Self(prev)
+    }
+}
+
+impl Drop for DpiContextGuard {
+    fn drop(&mut self) {
+        if !self.0 .0.is_null() {
+            unsafe {
+                let _ = SetThreadDpiAwarenessContext(self.0);
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonitorInfo {
@@ -63,11 +98,108 @@ pub struct PowerState {
     pub battery_saver: bool,
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct MonitorOcclusion {
-    pub has_fullscreen: bool,
-    pub has_maximized: bool,
-    pub blocking_app: Option<String>,
+static DISPLAY_POWER_OFF: AtomicBool = AtomicBool::new(false);
+
+pub fn display_power_is_off() -> bool {
+    DISPLAY_POWER_OFF.load(Ordering::Relaxed)
+}
+
+/// Returns true when the Windows workstation is locked (input desktop blocked OR LockApp foreground).
+pub fn is_session_locked() -> bool {
+    unsafe {
+        match OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_SWITCHDESKTOP) {
+            Ok(desk) => {
+                let _ = CloseDesktop(desk);
+            }
+            Err(_) => return true,
+        }
+        let fg = GetForegroundWindow();
+        if !fg.0.is_null() {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(fg, Some(&mut pid));
+            if pid != 0 {
+                if let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                    let mut buf = [0u16; 512];
+                    let mut len = buf.len() as u32;
+                    let ok = QueryFullProcessImageNameW(
+                        handle,
+                        PROCESS_NAME_WIN32,
+                        PWSTR(buf.as_mut_ptr()),
+                        &mut len,
+                    )
+                    .is_ok();
+                    let _ = windows::Win32::Foundation::CloseHandle(handle);
+                    if ok && len > 0 {
+                        let full = String::from_utf16_lossy(&buf[..len as usize]);
+                        if Path::new(&full)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .is_some_and(|n| n.eq_ignore_ascii_case("LockApp.exe"))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Reads Windows Personalize theme preference (true = Light theme, false = Dark theme).
+pub fn system_uses_light_theme() -> bool {
+    unsafe {
+        let mut hkey = windows::Win32::System::Registry::HKEY::default();
+        let subkey = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        if RegOpenKeyExW(HKEY_CURRENT_USER, subkey, 0, KEY_QUERY_VALUE, &mut hkey).is_err() {
+            return false;
+        }
+        for val_name in [w!("AppsUseLightTheme"), w!("SystemUsesLightTheme")] {
+            let mut val_type = REG_DWORD;
+            let mut val_data = 0u32;
+            let mut data_len = std::mem::size_of::<u32>() as u32;
+            let ok = RegQueryValueExW(
+                hkey,
+                val_name,
+                None,
+                Some(&mut val_type),
+                Some(&mut val_data as *mut u32 as *mut u8),
+                Some(&mut data_len),
+            )
+            .is_ok();
+            if ok && val_type == REG_DWORD {
+                let _ = windows::Win32::System::Registry::RegCloseKey(hkey);
+                return val_data != 0;
+            }
+        }
+        let _ = windows::Win32::System::Registry::RegCloseKey(hkey);
+    }
+    false
+}
+
+pub fn local_hour_minute() -> (u8, u8) {
+    let st = unsafe { GetLocalTime() };
+    ((st.wHour % 24) as u8, (st.wMinute % 60) as u8)
+}
+
+pub fn virtual_screen_monitor_info(monitors: &[MonitorInfo]) -> Option<MonitorInfo> {
+    if monitors.is_empty() {
+        return None;
+    }
+    let min_l = monitors.iter().map(|m| m.left).min().unwrap_or(0);
+    let min_t = monitors.iter().map(|m| m.top).min().unwrap_or(0);
+    let max_r = monitors.iter().map(|m| m.left + m.width).max().unwrap_or(1920);
+    let max_b = monitors.iter().map(|m| m.top + m.height).max().unwrap_or(1080);
+    Some(MonitorInfo {
+        id: "__SPAN__".to_string(),
+        label: "SPAN · ALL DISPLAYS".to_string(),
+        left: min_l,
+        top: min_t,
+        width: (max_r - min_l).max(1),
+        height: (max_b - min_t).max(1),
+        is_primary: true,
+        hmonitor: 0,
+    })
 }
 
 fn to_wide_null(s: &str) -> Vec<u16> {
@@ -85,6 +217,7 @@ fn from_wide_slice(slice: &[u16]) -> String {
 }
 
 pub fn enumerate_monitors() -> Vec<MonitorInfo> {
+    let _dpi = DpiContextGuard::per_monitor_v2();
     unsafe extern "system" fn enum_proc(
         hmon: HMONITOR,
         _hdc: HDC,
@@ -185,142 +318,6 @@ pub fn current_process_working_set_mb() -> f64 {
     get_process_working_set_mb(pid)
 }
 
-fn process_name_for_pid(pid: u32) -> Option<String> {
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buf = vec![0u16; 512];
-        let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(
-            handle,
-            PROCESS_NAME_WIN32,
-            windows::core::PWSTR(buf.as_mut_ptr()),
-            &mut len,
-        )
-        .is_ok();
-        let _ = windows::Win32::Foundation::CloseHandle(handle);
-        if ok && len > 0 {
-            let full = from_wide_slice(&buf[..len as usize]);
-            return Path::new(&full)
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string());
-        }
-    }
-    None
-}
-
-pub fn inspect_monitor_occlusion(monitors: &[MonitorInfo]) -> HashMap<String, MonitorOcclusion> {
-    struct ScanCtx<'a> {
-        monitors: &'a [MonitorInfo],
-        result: HashMap<String, MonitorOcclusion>,
-        self_pid: u32,
-    }
-
-    unsafe extern "system" fn enum_win_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        let ctx = &mut *(lparam.0 as *mut ScanCtx);
-        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
-            return BOOL(1);
-        }
-
-        // Cloaked windows (other virtual desktops, suspended UWP apps) report as
-        // visible but are not on screen; counting them causes phantom pauses.
-        let mut cloaked = 0u32;
-        if DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_CLOAKED,
-            &mut cloaked as *mut u32 as *mut _,
-            std::mem::size_of::<u32>() as u32,
-        )
-        .is_ok()
-            && cloaked != 0
-        {
-            return BOOL(1);
-        }
-
-        let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
-        if (ex_style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0)) != 0 {
-            return BOOL(1);
-        }
-
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        if pid == 0 || pid == ctx.self_pid {
-            return BOOL(1);
-        }
-
-        let mut class_buf = [0u16; 128];
-        let class_len = GetClassNameW(hwnd, &mut class_buf);
-        let class_name = if class_len > 0 {
-            from_wide_slice(&class_buf[..class_len as usize])
-        } else {
-            String::new()
-        };
-
-        if matches!(
-            class_name.as_str(),
-            "Progman"
-                | "WorkerW"
-                | "Shell_TrayWnd"
-                | "Shell_SecondaryTrayWnd"
-                | "Windows.UI.Core.CoreWindow"
-                | "ForegroundStaging"
-        ) {
-            return BOOL(1);
-        }
-
-        let mut rect = RECT::default();
-        if GetWindowRect(hwnd, &mut rect).is_err() {
-            return BOOL(1);
-        }
-        let w = rect.right - rect.left;
-        let h = rect.bottom - rect.top;
-        if w < 120 || h < 120 {
-            return BOOL(1);
-        }
-
-        let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        let mon_match = ctx.monitors.iter().find(|m| m.hmonitor == hmon.0 as isize);
-        let Some(mon) = mon_match else {
-            return BOOL(1);
-        };
-
-        let is_fullscreen = rect.left <= mon.left + 2
-            && rect.top <= mon.top + 2
-            && rect.right >= mon.left + mon.width - 2
-            && rect.bottom >= mon.top + mon.height - 2;
-        let is_maximized = IsZoomed(hwnd).as_bool();
-
-        if is_fullscreen || is_maximized {
-            let entry = ctx.result.entry(mon.id.clone()).or_default();
-            if is_fullscreen && !entry.has_fullscreen {
-                entry.has_fullscreen = true;
-                if entry.blocking_app.is_none() {
-                    entry.blocking_app = process_name_for_pid(pid);
-                }
-            }
-            if is_maximized && !entry.has_maximized {
-                entry.has_maximized = true;
-                if entry.blocking_app.is_none() {
-                    entry.blocking_app = process_name_for_pid(pid);
-                }
-            }
-        }
-
-        BOOL(1)
-    }
-
-    let mut ctx = ScanCtx {
-        monitors,
-        result: HashMap::new(),
-        self_pid: unsafe { GetCurrentProcessId() },
-    };
-
-    unsafe {
-        let _ = EnumWindows(Some(enum_win_proc), LPARAM(&mut ctx as *mut _ as isize));
-    }
-
-    ctx.result
-}
-
 pub struct DesktopHostTarget {
     pub parent: HWND,
     pub insert_after: HWND,
@@ -335,7 +332,7 @@ pub fn resolve_desktop_host() -> Option<DesktopHostTarget> {
             0x052C,
             WPARAM(0x0D),
             LPARAM(0x01),
-            SMTO_NORMAL,
+            SMTO_NORMAL | SMTO_ABORTIFHUNG,
             1000,
             Some(&mut _res),
         );
@@ -344,7 +341,7 @@ pub fn resolve_desktop_host() -> Option<DesktopHostTarget> {
             0x052C,
             WPARAM(0),
             LPARAM(0),
-            SMTO_NORMAL,
+            SMTO_NORMAL | SMTO_ABORTIFHUNG,
             1000,
             Some(&mut _res),
         );
@@ -411,13 +408,32 @@ unsafe extern "system" fn host_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    if msg == WM_ERASEBKGND {
-        return LRESULT(1);
+    match msg {
+        WM_ERASEBKGND => LRESULT(1),
+        WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
+        WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
-    DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+pub fn is_host_window_valid(hwnd_raw: isize) -> bool {
+    if hwnd_raw == 0 {
+        return false;
+    }
+    unsafe {
+        let hwnd = HWND(hwnd_raw as *mut _);
+        if !IsWindow(hwnd).as_bool() {
+            return false;
+        }
+        let Ok(parent) = GetParent(hwnd) else {
+            return false;
+        };
+        !parent.0.is_null() && IsWindow(parent).as_bool()
+    }
 }
 
 pub fn create_wallpaper_host_window(monitor: &MonitorInfo) -> Option<isize> {
+    let _dpi = DpiContextGuard::per_monitor_v2();
     let target = resolve_desktop_host()?;
     unsafe {
         let hinstance = GetModuleHandleW(None).unwrap_or_default();
@@ -541,6 +557,7 @@ pub fn set_desktop_wallpaper_for_monitor(
     monitor: Option<&MonitorInfo>,
     image_path: &Path,
 ) -> Result<(), String> {
+    let _dpi = DpiContextGuard::per_monitor_v2();
     let path_str = image_path.to_string_lossy().to_string();
     let wide_path = to_wide_null(&path_str);
 
@@ -664,31 +681,128 @@ pub fn get_windows_system_accent_rgb() -> Option<(u8, u8, u8)> {
     None
 }
 
-pub const WM_WALLE_WAKE_UI: u32 = WM_APP + 42;
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RestoreJournalEntry {
+    pub monitor_id: String,
+    pub original_path: String,
+    pub last_set_path: String,
+}
 
-pub fn try_acquire_single_instance_or_wake() -> Option<isize> {
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RestoreJournal {
+    pub entries: Vec<RestoreJournalEntry>,
+}
+
+fn query_current_desktop_wallpapers(monitors: &[MonitorInfo]) -> HashMap<String, String> {
+    let _dpi = DpiContextGuard::per_monitor_v2();
+    let mut out = HashMap::new();
     unsafe {
-        let handle = CreateMutexW(None, false, w!("Local\\WalleLiveWallpaperMutex")).ok()?;
-        if GetLastError() == ERROR_ALREADY_EXISTS {
-            if let Ok(existing) = FindWindowExW(
-                HWND_MESSAGE,
-                HWND::default(),
-                w!("WalleWakeTarget"),
-                None,
-            ) {
-                if !existing.0.is_null() {
-                    let _ = PostMessageW(existing, WM_WALLE_WAKE_UI, WPARAM(0), LPARAM(0));
+        let com_inited = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        if let Ok(dw) = CoCreateInstance::<_, IDesktopWallpaper>(&DesktopWallpaper, None, CLSCTX_ALL) {
+            if let Ok(count) = dw.GetMonitorDevicePathCount() {
+                for idx in 0..count {
+                    if let Ok(dev_id) = dw.GetMonitorDevicePathAt(idx) {
+                        if let Ok(rc) = dw.GetMonitorRECT(PCWSTR(dev_id.0)) {
+                            if let Some(mon) = monitors.iter().find(|m| {
+                                m.left == rc.left
+                                    && m.top == rc.top
+                                    && m.width == (rc.right - rc.left)
+                                    && m.height == (rc.bottom - rc.top)
+                            }) {
+                                if let Ok(wp) = dw.GetWallpaper(PCWSTR(dev_id.0)) {
+                                    let s = wp.to_string().unwrap_or_default();
+                                    out.insert(mon.id.clone(), s);
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            let _ = windows::Win32::Foundation::CloseHandle(handle);
-            return None;
         }
-        Some(handle.0 as isize)
+        if com_inited {
+            CoUninitialize();
+        }
+    }
+    out
+}
+
+pub fn update_restore_journal(journal_path: &Path, monitors: &[MonitorInfo], monitor_id: Option<&str>, set_path: &Path) {
+    let current = query_current_desktop_wallpapers(monitors);
+    let mut journal: RestoreJournal = std::fs::read_to_string(journal_path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+
+    let targets: Vec<&MonitorInfo> = match monitor_id {
+        Some(id) => monitors.iter().filter(|m| m.id == id).collect(),
+        None => monitors.iter().collect(),
+    };
+
+    let set_str = set_path.to_string_lossy().to_string();
+    for mon in targets {
+        if let Some(existing) = journal.entries.iter_mut().find(|e| e.monitor_id == mon.id) {
+            existing.last_set_path = set_str.clone();
+        } else {
+            let orig = current.get(&mon.id).cloned().unwrap_or_default();
+            if !orig.is_empty() && !orig.eq_ignore_ascii_case(&set_str) {
+                journal.entries.push(RestoreJournalEntry {
+                    monitor_id: mon.id.clone(),
+                    original_path: orig,
+                    last_set_path: set_str.clone(),
+                });
+            }
+        }
+    }
+
+    if let Ok(json) = serde_json::to_string_pretty(&journal) {
+        let _ = std::fs::write(journal_path, json);
     }
 }
 
-static WAKE_CALLBACK: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>> =
+pub fn restore_original_wallpapers(journal_path: &Path, monitors: &[MonitorInfo]) {
+    let Ok(raw) = std::fs::read_to_string(journal_path) else {
+        return;
+    };
+    let Ok(journal) = serde_json::from_str::<RestoreJournal>(&raw) else {
+        return;
+    };
+    if journal.entries.is_empty() {
+        return;
+    }
+    let current = query_current_desktop_wallpapers(monitors);
+    for entry in &journal.entries {
+        if entry.original_path.is_empty() || !Path::new(&entry.original_path).exists() {
+            continue;
+        }
+        // Preserve user's wallpaper if they changed it externally in Windows Settings
+        if let Some(cur) = current.get(&entry.monitor_id) {
+            if !cur.is_empty()
+                && !entry.last_set_path.is_empty()
+                && !cur.eq_ignore_ascii_case(&entry.last_set_path)
+            {
+                continue;
+            }
+        }
+        let mon = monitors.iter().find(|m| m.id == entry.monitor_id);
+        let _ = set_desktop_wallpaper_for_monitor(mon, Path::new(&entry.original_path));
+    }
+    let _ = std::fs::remove_file(journal_path);
+}
+
+pub const WM_WALLE_WAKE_UI: u32 = WM_APP + 42;
+
+#[derive(Debug, Clone, Copy)]
+pub enum WakeSignal {
+    OpenUi,
+    Hotkey(HotkeyAction),
+    SystemChange,
+}
+
+static WAKE_CALLBACK: std::sync::OnceLock<Box<dyn Fn(WakeSignal) + Send + Sync>> =
     std::sync::OnceLock::new();
+
+// GUID_CONSOLE_DISPLAY_STATE = {6FE69556-704A-47A0-8F24-C28D936FDA47}
+const GUID_CONSOLE_DISPLAY_STATE_VAL: GUID = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
 
 unsafe extern "system" fn wake_wnd_proc(
     hwnd: HWND,
@@ -696,16 +810,48 @@ unsafe extern "system" fn wake_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    if msg == WM_WALLE_WAKE_UI {
-        if let Some(cb) = WAKE_CALLBACK.get() {
-            cb();
+    match msg {
+        WM_WALLE_WAKE_UI => {
+            if let Some(cb) = WAKE_CALLBACK.get() {
+                cb(WakeSignal::OpenUi);
+            }
+            LRESULT(0)
         }
-        return LRESULT(0);
+        WM_HOTKEY => {
+            if let Some(action) = HotkeyAction::from_id(wparam.0 as i32) {
+                if let Some(cb) = WAKE_CALLBACK.get() {
+                    cb(WakeSignal::Hotkey(action));
+                }
+            }
+            LRESULT(0)
+        }
+        WM_POWERBROADCAST => {
+            if wparam.0 == PBT_POWERSETTINGCHANGE as usize && lparam.0 != 0 {
+                let pbs = &*(lparam.0 as *const POWERBROADCAST_SETTING);
+                if pbs.PowerSetting == GUID_CONSOLE_DISPLAY_STATE_VAL && pbs.DataLength >= 4 {
+                    let state = u32::from_le(std::ptr::read_unaligned(
+                        pbs.Data.as_ptr() as *const u32,
+                    ));
+                    // 0 = Off, 1 = On, 2 = Dimmed
+                    DISPLAY_POWER_OFF.store(state == 0, Ordering::Relaxed);
+                    if let Some(cb) = WAKE_CALLBACK.get() {
+                        cb(WakeSignal::SystemChange);
+                    }
+                }
+            }
+            LRESULT(1)
+        }
+        WM_WTSSESSION_CHANGE | WM_SETTINGCHANGE => {
+            if let Some(cb) = WAKE_CALLBACK.get() {
+                cb(WakeSignal::SystemChange);
+            }
+            LRESULT(0)
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
-    DefWindowProcW(hwnd, msg, wparam, lparam)
 }
 
-pub fn create_wake_message_window<F: Fn() + Send + Sync + 'static>(on_wake: F) -> isize {
+pub fn create_wake_message_window<F: Fn(WakeSignal) + Send + Sync + 'static>(on_wake: F) -> isize {
     let _ = WAKE_CALLBACK.set(Box::new(on_wake));
     unsafe {
         let hinstance = GetModuleHandleW(None).unwrap_or_default();
@@ -731,9 +877,37 @@ pub fn create_wake_message_window<F: Fn() + Send + Sync + 'static>(on_wake: F) -
             hinstance,
             None,
         ) {
-            Ok(hwnd) => hwnd.0 as isize,
+            Ok(hwnd) => {
+                let _ = RegisterPowerSettingNotification(
+                    windows::Win32::Foundation::HANDLE(hwnd.0),
+                    &GUID_CONSOLE_DISPLAY_STATE_VAL,
+                    DEVICE_NOTIFY_WINDOW_HANDLE,
+                );
+                let _ = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
+                hwnd.0 as isize
+            }
             Err(_) => 0,
         }
+    }
+}
+pub fn try_acquire_single_instance_or_wake() -> Option<isize> {
+    unsafe {
+        let handle = CreateMutexW(None, false, w!("Local\\WalleLiveWallpaperMutex")).ok()?;
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            if let Ok(existing) = FindWindowExW(
+                HWND_MESSAGE,
+                HWND::default(),
+                w!("WalleWakeTarget"),
+                None,
+            ) {
+                if !existing.0.is_null() {
+                    let _ = PostMessageW(existing, WM_WALLE_WAKE_UI, WPARAM(0), LPARAM(0));
+                }
+            }
+            let _ = windows::Win32::Foundation::CloseHandle(handle);
+            return None;
+        }
+        Some(handle.0 as isize)
     }
 }
 
@@ -781,6 +955,25 @@ pub fn spawn_window_event_watcher<F: Fn() + Send + Sync + 'static>(on_change: F)
         let _h3 = SetWinEventHook(
             EVENT_SYSTEM_MOVESIZEEND,
             EVENT_SYSTEM_MOVESIZEEND,
+            None,
+            Some(win_event_proc),
+            0,
+            0,
+            flags,
+        );
+        let _h4 = SetWinEventHook(
+            EVENT_SYSTEM_SWITCHSTART,
+            EVENT_SYSTEM_SWITCHEND,
+            None,
+            Some(win_event_proc),
+            0,
+            0,
+            flags,
+        );
+        // EVENT_OBJECT_CLOAKED (0x8017)..=EVENT_OBJECT_UNCLOAKED (0x8018)
+        let _h5 = SetWinEventHook(
+            0x8017,
+            0x8018,
             None,
             Some(win_event_proc),
             0,
